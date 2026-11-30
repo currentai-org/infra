@@ -71,7 +71,6 @@ module "secrets_iam" {
   agent_service_secret_name = "stg/agent-service"
   pangolin_secret_name      = "stg/pangolin"
   infra_secret_name         = "stg/cai-infra"
-  additional_secret_names   = ["stg/arc-github-app"]
 }
 
 module "addons" {
@@ -97,14 +96,4 @@ module "e2b_peering" {
   e2b_vpc_id              = var.e2b_peer_vpc_id
   e2b_vpc_cidr            = var.e2b_peer_vpc_cidr
   peering_accepted        = var.e2b_peering_accepted
-}
-
-module "ci_runners" {
-  source = "../../modules/ci-runners"
-
-  env                     = var.env
-  org                     = var.org
-  artifact_retention_days = 14
-  oidc_provider_arn       = module.eks.oidc_provider_arn
-  oidc_provider_url       = module.eks.oidc_provider_url
 }

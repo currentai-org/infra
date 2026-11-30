@@ -37,13 +37,3 @@ output "external_secrets_irsa_role_arn" {
   description = "IAM Role ARN for External Secrets Operator IRSA"
   value       = module.secrets_iam.external_secrets_irsa_role_arn
 }
-
-output "ci_artifacts_bucket_name" {
-  description = "S3 bucket storing GitHub Actions CI artifacts"
-  value       = module.ci_runners.artifact_bucket_name
-}
-
-output "ci_runners_irsa_role_arn" {
-  description = "IAM Role ARN for the arc-runner Kubernetes ServiceAccount"
-  value       = module.ci_runners.runner_irsa_role_arn
-}
