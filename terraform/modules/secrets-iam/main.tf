@@ -106,13 +106,19 @@ resource "aws_iam_policy" "external_secrets_secretsmanager_access" {
           "secretsmanager:GetSecretValue",
           "secretsmanager:DescribeSecret"
         ]
-        Resource = [
-          aws_secretsmanager_secret.rds_password.arn,
-          aws_secretsmanager_secret.infra_managed.arn,
-          data.aws_secretsmanager_secret.agent_service.arn,
-          data.aws_secretsmanager_secret.pangolin.arn,
-          data.aws_secretsmanager_secret.infra.arn
-        ]
+        Resource = concat(
+          [
+            aws_secretsmanager_secret.rds_password.arn,
+            aws_secretsmanager_secret.infra_managed.arn,
+            data.aws_secretsmanager_secret.agent_service.arn,
+            data.aws_secretsmanager_secret.pangolin.arn,
+            data.aws_secretsmanager_secret.infra.arn
+          ],
+          [
+            for name in var.additional_secret_names :
+            "arn:aws:secretsmanager:${var.region}:${data.aws_caller_identity.current.account_id}:secret:${name}-*"
+          ]
+        )
       }
     ]
   })

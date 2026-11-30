@@ -1,0 +1,42 @@
+# Docker-in-Docker (privileged) ARC runner scale set for container builds / selfhost smoke jobs
+# (runs-on: arc-dind). Scales to zero when idle; isolated on the tainted Spot ci-runner NodePool.
+githubConfigUrl: "https://github.com/currentai-org/alpha"
+githubConfigSecret: "arc-github-app"
+runnerScaleSetName: "arc-dind"
+
+minRunners: 0
+maxRunners: 4
+
+containerMode:
+  type: dind
+
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-controller-gha-rs-controller
+
+template:
+  spec:
+    serviceAccountName: arc-runner
+    nodeSelector:
+      workload: ci-runner
+    tolerations:
+      - key: workload
+        operator: Equal
+        value: ci-runner
+        effect: NoSchedule
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:latest
+        command: ["/home/runner/run.sh"]
+        env:
+          - name: CI_ARTIFACT_BUCKET
+            value: "staging-currentai-ci-artifacts-513370128820"
+          - name: AWS_REGION
+            value: "eu-north-1"
+        resources:
+          requests:
+            cpu: "2"
+            memory: 4Gi
+          limits:
+            cpu: "8"
+            memory: 16Gi

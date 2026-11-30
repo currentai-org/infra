@@ -32,3 +32,9 @@ variable "external_secrets_irsa_role_arn" {
   type        = string
   description = "IAM Role ARN annotated on the External Secrets Operator ServiceAccount"
 }
+
+variable "enable_network_policy_controller" {
+  type        = bool
+  description = "Create kube-system/amazon-vpc-cni ConfigMap enabling the EKS Auto Mode NetworkPolicy controller"
+  default     = true
+}

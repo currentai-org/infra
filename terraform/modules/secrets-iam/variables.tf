@@ -66,3 +66,9 @@ variable "infra_secret_name" {
   type        = string
   description = "AWS Secrets Manager secret name for shared infra secrets (Grafana, Prometheus, Argo CD admin and notifications, synced from Doppler)"
 }
+
+variable "additional_secret_names" {
+  type        = list(string)
+  description = "Additional AWS Secrets Manager secret names ESO may read (matched by ARN prefix so secrets can be populated after terraform apply)"
+  default     = []
+}

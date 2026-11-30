@@ -16,14 +16,17 @@ metadata:
     notifications.argoproj.io/subscribe.on-deleted.email: "sean+infra@currentai.org"
 spec:
   project: default
-  source:
-    repoURL: 'https://github.com/currentai-org/infra'
-    targetRevision: stg
-    path: charts/agent-service
-    helm:
-      valueFiles:
-        - values.yaml
-        - ../../argo/environments/staging/agent-service-values.yaml
+  sources:
+    - repoURL: 'https://github.com/currentai-org/alpha.git'
+      targetRevision: main
+      path: agent-service/deploy/charts/agent-service
+      helm:
+        valueFiles:
+          - values.yaml
+          - $values/argo/environments/staging/agent-service-values.yaml
+    - repoURL: 'https://github.com/currentai-org/infra'
+      targetRevision: stg
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: agent-service

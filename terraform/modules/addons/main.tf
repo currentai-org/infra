@@ -223,3 +223,19 @@ resource "helm_release" "external_secrets" {
     }
   ]
 }
+
+# EKS Auto Mode enables node-side eBPF enforcement (NodeClass.spec.networkPolicy: DefaultAllow),
+# but does NOT reconcile Kubernetes NetworkPolicy objects into PolicyEndpoints until this ConfigMap
+# activates the control-plane network policy controller.
+resource "kubernetes_config_map_v1" "vpc_cni_network_policy" {
+  count = var.enable_network_policy_controller ? 1 : 0
+
+  metadata {
+    name      = "amazon-vpc-cni"
+    namespace = "kube-system"
+  }
+
+  data = {
+    enable-network-policy-controller = "true"
+  }
+}

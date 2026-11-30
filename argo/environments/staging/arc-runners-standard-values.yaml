@@ -1,0 +1,39 @@
+# Standard (non-privileged) ARC runner scale set for currentai-org/alpha (runs-on: arc-standard).
+# Keeps 1 warm idle pod running for instant job startup; scales up to 10 on dedicated Spot nodes.
+githubConfigUrl: "https://github.com/currentai-org/alpha"
+githubConfigSecret: "arc-github-app"
+runnerScaleSetName: "arc-standard"
+
+minRunners: 1
+maxRunners: 10
+
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-controller-gha-rs-controller
+
+template:
+  spec:
+    serviceAccountName: arc-runner
+    nodeSelector:
+      workload: ci-runner
+    tolerations:
+      - key: workload
+        operator: Equal
+        value: ci-runner
+        effect: NoSchedule
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:latest
+        command: ["/home/runner/run.sh"]
+        env:
+          - name: CI_ARTIFACT_BUCKET
+            value: "staging-currentai-ci-artifacts-513370128820"
+          - name: AWS_REGION
+            value: "eu-north-1"
+        resources:
+          requests:
+            cpu: "1"
+            memory: 2Gi
+          limits:
+            cpu: "4"
+            memory: 8Gi
