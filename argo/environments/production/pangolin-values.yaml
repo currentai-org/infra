@@ -131,8 +131,13 @@ traefik:
     letsencryptEmail: "pangolin-admin@currentai.org"
 
 networkPolicy:
+  allowExternalEgressHttps: true
+  database:
+    externalCIDRs:
+      - "10.1.0.0/16"
   pangolin:
     externalIngress:
+      next: true
       integration: true
     extraIngress:
       - from:
@@ -142,3 +147,17 @@ networkPolicy:
         ports:
           - protocol: TCP
             port: 8085
+      - from:
+          - ipBlock:
+              cidr: 10.1.0.0/16
+        ports:
+          - protocol: TCP
+            port: 443
+  gerbil:
+    extraIngress:
+      - from:
+          - ipBlock:
+              cidr: 10.1.0.0/16
+        ports:
+          - protocol: TCP
+            port: 3004

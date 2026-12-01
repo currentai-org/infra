@@ -175,12 +175,20 @@ traefik:
     # the cert_resolver note above. Change to whatever address should actually receive any stray
     # Let's Encrypt mail Traefik's client library might still send.
 
-# networkPolicy.enabled is already true by default. The one real gap: externalIngress.integration
-# defaults to false, which would silently block the Integration API port even with
-# pangolin.config.flags.enable_integration_api: true set above (networkpolicy.yaml ANDs both).
+# networkPolicy.enabled is already true by default. With EKS Auto Mode NetworkPolicy enforcement active,
+# single-pod mode needs:
+#   - next: true (port 3002 dashboard / ALB healthcheck) + integration: true (port 3003)
+#   - database.externalCIDRs: 10.0.0.0/16 (Aurora RDS PostgreSQL :5432)
+#   - Traefik :443 ingress from the staging VPC ALB ENIs (tunnel.* / *.tunnel.*)
+#   - Gerbil :3004 TCP ingress from the staging VPC NLB healthcheck ENIs
 networkPolicy:
+  allowExternalEgressHttps: true
+  database:
+    externalCIDRs:
+      - "10.0.0.0/16"
   pangolin:
     externalIngress:
+      next: true
       integration: true
     extraIngress:
       - from:
@@ -190,6 +198,20 @@ networkPolicy:
         ports:
           - protocol: TCP
             port: 8085
+      - from:
+          - ipBlock:
+              cidr: 10.0.0.0/16
+        ports:
+          - protocol: TCP
+            port: 443
+  gerbil:
+    extraIngress:
+      - from:
+          - ipBlock:
+              cidr: 10.0.0.0/16
+        ports:
+          - protocol: TCP
+            port: 3004
 
 # monitoring.enabled is already false by default -- leave it there until `kubectl get crd
 # servicemonitors.monitoring.coreos.com` confirms the Prometheus Operator is actually installed; an
