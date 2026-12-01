@@ -6,7 +6,7 @@ resource "kubernetes_namespace_v1" "argocd" {
 
 resource "helm_release" "argocd" {
   name            = "argocd"
-  repository      = "https://argoproj.github.io/argo-helm"
+  repository      = "oci://ghcr.io/argoproj/argo-helm"
   chart           = "argo-cd"
   version         = var.argocd_chart_version
   namespace       = kubernetes_namespace_v1.argocd.metadata[0].name
@@ -204,7 +204,7 @@ resource "kubernetes_namespace_v1" "external_secrets" {
 
 resource "helm_release" "external_secrets" {
   name            = "external-secrets"
-  repository      = "https://charts.external-secrets.io"
+  repository      = "oci://ghcr.io/external-secrets/charts"
   chart           = "external-secrets"
   version         = var.external_secrets_chart_version
   namespace       = kubernetes_namespace_v1.external_secrets.metadata[0].name
