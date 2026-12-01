@@ -20,6 +20,9 @@ app:
 
 networkPolicy:
   enabled: true
+  # EKS Auto Mode runs CoreDNS on the node (172.20.0.10), not as kube-dns pods.
+  dnsCidrs:
+    - "172.20.0.10/32"
   e2bCidr: "10.10.0.0/16"
   # Production EKS VPC CIDR (ALB ENIs reaching agent-gateway:8733 only; :8732 stays agent-app only).
   albIngressCidrs:

@@ -21,3 +21,9 @@ backup:
   s3Bucket: "potluck-storage-backup-production-513370128820"
   s3Region: "eu-west-3"
   s3Endpoint: "https://s3.eu-west-3.amazonaws.com"
+
+networkPolicy:
+  enabled: true
+  # EKS Auto Mode runs CoreDNS on the node (172.20.0.10), not as kube-dns pods.
+  dnsCidrs:
+    - "172.20.0.10/32"
