@@ -58,6 +58,8 @@ ingresses:
       alb.ingress.kubernetes.io/ssl-redirect: "443"
       alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.pangolinCertificateArn | default .Values.certificateArn }}"
       alb.ingress.kubernetes.io/healthcheck-path: /
+      # Port 3002 (Next.js UI) returns 200 on /, while port 3000 (API) serves /api/v1/* and returns 404 on /.
+      alb.ingress.kubernetes.io/success-codes: "200,404"
     paths:
       - path: /api/v1
         pathType: Prefix
@@ -79,6 +81,7 @@ ingresses:
       alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
       alb.ingress.kubernetes.io/ssl-redirect: "443"
       alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.pangolinCertificateArn | default .Values.certificateArn }}"
+      alb.ingress.kubernetes.io/healthcheck-path: /v1/
     targetService:
       name: pangolin
       port: 3003
@@ -93,6 +96,8 @@ ingresses:
       alb.ingress.kubernetes.io/ssl-redirect: "443"
       alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.pangolinCertificateArn | default .Values.certificateArn }}"
       alb.ingress.kubernetes.io/backend-protocol: HTTPS
+      # Traefik returns 404 for hostless ALB probes on :8443 without needing :8085 exposed to the ALB.
+      alb.ingress.kubernetes.io/success-codes: "200,404"
     targetService:
       name: pangolin-traefik
       port: 443
@@ -113,6 +118,7 @@ ingresses:
       # testing (see pangolin/README.md in the main aipotluck.org repo). The ALB does not verify the
       # backend cert, so Traefik's own default self-signed cert is fine on this leg.
       alb.ingress.kubernetes.io/backend-protocol: HTTPS
+      alb.ingress.kubernetes.io/success-codes: "200,404"
     targetService:
       name: pangolin-traefik
       port: 443
