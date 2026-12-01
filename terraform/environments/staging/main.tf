@@ -82,3 +82,18 @@ module "addons" {
 
   depends_on = [module.eks, module.secrets_iam]
 }
+
+module "e2b_peering" {
+  count  = var.e2b_peer_vpc_id != "" ? 1 : 0
+  source = "../../modules/e2b-peering"
+
+  env                     = var.env
+  org                     = var.org
+  vpc_id                  = module.vpc.vpc_id
+  private_route_table_ids = module.vpc.private_route_table_ids
+  e2b_account_id          = var.e2b_peer_account_id
+  e2b_region              = var.e2b_peer_region
+  e2b_vpc_id              = var.e2b_peer_vpc_id
+  e2b_vpc_cidr            = var.e2b_peer_vpc_cidr
+  peering_accepted        = var.e2b_peering_accepted
+}

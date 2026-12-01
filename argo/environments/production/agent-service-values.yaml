@@ -1,10 +1,26 @@
 image:
+  repository: ghcr.io/currentai-org/alpha-workspace
+  # Pin to a release tag (e.g. v0.4.0) pushed by alpha's agent-service-image.yml.
   tag: v0.2.0
+  pullPolicy: IfNotPresent
 
 externalSecret:
   enabled: true
   secretStoreRef:
     name: aws-secretsmanager
     kind: ClusterSecretStore
+  # Single Doppler-synced AWS Secrets Manager secret; chart filters keys strictly per plane.
   remoteKey: prd/agent-service
 
+app:
+  gatewayPublicUrl: "https://agent-gateway.currentai.cloud"
+  # Populate from alpha E2B Terraform outputs (e2b_api_url, e2b_sandbox_url) once Phase 1 peering is active.
+  e2bApiUrl: ""
+  e2bSandboxUrl: ""
+
+networkPolicy:
+  enabled: true
+  e2bCidr: "10.10.0.0/16"
+  # Production EKS VPC CIDR (ALB ENIs reaching agent-gateway:8733 only; :8732 stays agent-app only).
+  albIngressCidrs:
+    - "10.1.0.0/16"

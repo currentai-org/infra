@@ -1,0 +1,23 @@
+image:
+  repository: ghcr.io/currentai-org/alpha-storage-backup
+  # Pin to a release tag (e.g. v0.4.0) or sha-<commit> pushed by alpha's storage-backup-image.yml.
+  tag: main
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: storage-backup
+  irsaRoleArn: "arn:aws:iam::513370128820:role/prod-currentai-storage-backup-irsa"
+
+externalSecret:
+  enabled: true
+  secretStoreRef:
+    name: aws-secretsmanager
+    kind: ClusterSecretStore
+  remoteKey: prd/storage-backup
+
+backup:
+  envLabel: "production"
+  s3Bucket: "potluck-storage-backup-production-513370128820"
+  s3Region: "eu-west-3"
+  s3Endpoint: "https://s3.eu-west-3.amazonaws.com"
