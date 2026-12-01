@@ -321,11 +321,34 @@ This moves Gerbil's SNI proxy listener to 8444, eliminating the port collision w
 
 ## B7 — NetworkPolicy hardening (EKS Auto Mode DNS default, PANGOLIN-067 guard, RDS CIDR scoping)
 
-**Files patched:** `values.yaml`, `values.schema.json`, `templates/networkpolicy.yaml`, `tests/networking_test.yaml`, `README.md`, and `argo/environments/{production,staging}/pangolin-values.yaml`.
+**Files patched:** `values.yaml`, `values.schema.json`, `templates/networkpolicy.yaml`, `examples/values-controller-external-db.yaml`, `tests/networking_test.yaml`, `README.md`, and `argo/environments/{production,staging}/pangolin-values.yaml`.
 
-1. **Two-peer `networkPolicy.dns.to` default:** Updated `values.yaml` (`networkPolicy.dns.to`) and the `$dnsTo` fallback in `templates/networkpolicy.yaml` to include both the `kube-system` `namespaceSelector` and `ipBlock` `172.20.0.10/32` (EKS Auto Mode runs node-local CoreDNS with no `kube-system` pods). Updated `values.schema.json` so `networkPolicy.dns.to[]` accepts `ipBlock.cidr`.
-2. **Fail-fast `PANGOLIN-067` guard for external DB egress:** In `templates/networkpolicy.yaml`, when `networkPolicy.enabled=true`, `database.mode=external`, `networkPolicy.database.enabled=true`, `networkPolicy.database.externalCIDRs` is empty, and both `networkPolicy.extraEgress` and `networkPolicy.pangolin.extraEgress` are empty, rendering fails with `PANGOLIN-067` rather than silently omitting any DB egress rule. Fixed `$allowDatabaseEgress` to use `hasKey` instead of `(default true ...)` so `networkPolicy.database.enabled=false` is honoured as an opt-out.
-3. **Environment overlay CIDR scoping:** Narrowed `networkPolicy.database.externalCIDRs` from `/16` VPC CIDRs to the RDS subnet CIDRs (`10.1.128.0/20`, `10.1.144.0/20` in production; `10.0.128.0/20`, `10.0.144.0/20` in staging). Kept `allowExternalEgressHttps: true` and annotated that Traefik requires outbound TCP/443 on cold start to fetch the `badger` plugin from GitHub.
+1. **Two-peer `networkPolicy.dns.to` default (EKS Auto Mode + standard Kubernetes compatibility):**
+   - Updated `values.yaml` (`networkPolicy.dns.to`) and the `$dnsTo` fallback in `templates/networkpolicy.yaml` to include two peers:
+     - `namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }` (standard Kubernetes CoreDNS pods)
+     - `ipBlock: { cidr: 172.20.0.10/32 }` (EKS Auto Mode node-local CoreDNS)
+   - **Rationale:** EKS Auto Mode runs CoreDNS on the node rather than as pods in `kube-system`. With only the `kube-system` selector, `PolicyEndpoint` resolves to 0 endpoints and DNS egress is silently dropped. Including both peers is safe in both environments: an unmatched `namespaceSelector` matches zero pods, and an unused `ipBlock` permits nothing outside that single IP.
+   - Updated `values.schema.json` so `networkPolicy.dns.to[]` accepts `ipBlock.cidr`.
+
+2. **Fail-fast `PANGOLIN-067` guard for external DB egress and Sprig `default` fix:**
+   - **Empty-egress failure mode:** In `templates/networkpolicy.yaml`, when `networkPolicy.enabled=true`, `database.mode=external`, and `networkPolicy.database.enabled=true` with no `networkPolicy.database.externalCIDRs` (and no `extraEgress`), upstream silently omitted any port-5432 egress rule, causing Pangolin to hang or fail to reach the external DB at runtime.
+   - **Guard + 3 opt-outs:** `templates/networkpolicy.yaml` now fails fast at render time with `PANGOLIN-067` when `database.mode=external`, `networkPolicy.enabled=true`, and `$allowDatabaseEgress=true` would render no DB egress rule. Callers can satisfy or opt out of the guard in three ways:
+     1. Set `networkPolicy.database.externalCIDRs` (e.g., `examples/values-controller-external-db.yaml` sets `203.0.113.10/32` as a placeholder to replace with the real DB IP).
+     2. Supply custom egress rules via `networkPolicy.extraEgress` or `networkPolicy.pangolin.extraEgress`.
+     3. Set `networkPolicy.database.enabled=false` to opt out of chart-managed DB egress rules.
+   - **Upstream Sprig `(default true ...)` quirk:** Upstream wrote `{{- $allowDatabaseEgress := (default true $npDatabase.enabled) -}}`. In Sprig/Helm templates, `default` treats boolean `false` as empty and returns `true`, making `networkPolicy.database.enabled=false` a silent no-op. Replaced with an explicit `hasKey $npDatabase "enabled"` check so `enabled=false` is honoured.
+
+3. **Environment overlay RDS CIDR scoping and `443` egress rationale:**
+   - Narrowed `networkPolicy.database.externalCIDRs` from `/16` VPC-wide CIDRs to the private/RDS subnet CIDRs:
+
+     | Environment | Previous CIDR | Narrowed `networkPolicy.database.externalCIDRs` |
+     | --- | --- | --- |
+     | Production | `10.1.0.0/16` | `["10.1.128.0/20", "10.1.144.0/20"]` |
+     | Staging | `10.0.0.0/16` | `["10.0.128.0/20", "10.0.144.0/20"]` |
+
+   - **Why narrowing is safe:** `terraform/modules/rds/main.tf` allows TCP/5432 ingress on the Aurora security group only from `var.eks_cluster_security_group_id` by SG reference (`sg-04bfc0aa6c9e327d5` <- `sg-090b2e4d24b91c28d` in production), and the production Aurora ENI resolved to `10.1.158.241` (inside `10.1.144.0/20`). Both private-subnet `/20`s are included so multi-AZ Aurora failover / subnet placement stays covered.
+   - **Pod-overlap caveat:** Narrowing to the `/20` private subnets is **not** pod-vs-DB network separation — EKS Auto Mode pods draw VPC IPs from the same private subnets (for example, pod IP `10.1.142.117` sits inside `10.1.128.0/20`). The RDS security-group reference is what actually scopes port-5432 access to the cluster.
+   - **Why TCP/443 stays `0.0.0.0/0` (`allowExternalEgressHttps: true`):** Traefik fetches the `badger` plugin (`github.com/fosrl/badger`) over HTTPS on cold start when the plugin cache is empty, and GitHub edge CIDRs rotate frequently, making a static IP allowlist brittle.
 
 ## CloudNativePG comes bundled, not as a separate Application
 

@@ -118,5 +118,6 @@ networkPolicy:
   # externalCIDRs only apply to Pangolin → DB egress rules.
   database:
     enabled: true
-    # externalCIDRs:
-    #   - 203.0.113.10/32   # replace with your external DB IP
+    # REPLACE with your external DB IP/CIDR (required by PANGOLIN-067 when database.mode=external).
+    externalCIDRs:
+      - 203.0.113.10/32

@@ -141,6 +141,12 @@ networkPolicy:
       - ipBlock:
           cidr: 172.20.0.10/32
   database:
+    # Private/RDS subnet CIDRs. Why narrowing is safe: terraform/modules/rds/main.tf allows :5432
+    # from var.eks_cluster_security_group_id by SG reference (sg-04bfc0aa6c9e327d5 <- sg-090b2e4d24b91c28d),
+    # and the prod Aurora ENI resolved to 10.1.158.241 (inside 10.1.144.0/20).
+    # Caveat: this is NOT pod-vs-DB separation — EKS Auto Mode pods draw VPC IPs from the same
+    # private subnets (e.g. pod 10.1.142.117 is inside 10.1.128.0/20), so the RDS SG reference is
+    # what scopes :5432.
     externalCIDRs:
       - "10.1.128.0/20"
       - "10.1.144.0/20"
