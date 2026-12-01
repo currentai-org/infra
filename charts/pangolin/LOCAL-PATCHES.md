@@ -331,10 +331,10 @@ This moves Gerbil's SNI proxy listener to 8444, eliminating the port collision w
    - Updated `values.schema.json` so `networkPolicy.dns.to[]` accepts `ipBlock.cidr`.
 
 2. **Fail-fast `PANGOLIN-067` guard for external DB egress and Sprig `default` fix:**
-   - **Empty-egress failure mode:** In `templates/networkpolicy.yaml`, when `networkPolicy.enabled=true`, `database.mode=external`, and `networkPolicy.database.enabled=true` with no `networkPolicy.database.externalCIDRs` (and no `extraEgress`), upstream silently omitted any port-5432 egress rule, causing Pangolin to hang or fail to reach the external DB at runtime.
-   - **Guard + 3 opt-outs:** `templates/networkpolicy.yaml` now fails fast at render time with `PANGOLIN-067` when `database.mode=external`, `networkPolicy.enabled=true`, and `$allowDatabaseEgress=true` would render no DB egress rule. Callers can satisfy or opt out of the guard in three ways:
+   - **Empty-egress failure mode:** In `templates/networkpolicy.yaml`, when `networkPolicy.enabled=true`, `database.mode=external`, and `networkPolicy.database.enabled=true` with no `networkPolicy.database.externalCIDRs`, upstream silently omitted any port-5432 egress rule, causing Pangolin to hang or fail to reach the external DB at runtime.
+   - **Guard + 3 opt-outs:** `templates/networkpolicy.yaml` now fails fast at render time with `PANGOLIN-067` when `database.mode=external`, `networkPolicy.enabled=true`, and `$allowDatabaseEgress=true` would render no DB egress rule covering the DB port (`networkPolicy.database.port`, default `5432`). Callers can satisfy or opt out of the guard in three ways:
      1. Set `networkPolicy.database.externalCIDRs` (e.g., `examples/values-controller-external-db.yaml` sets `203.0.113.10/32` as a placeholder to replace with the real DB IP).
-     2. Supply custom egress rules via `networkPolicy.extraEgress` or `networkPolicy.pangolin.extraEgress`.
+     2. Supply a custom egress rule via `networkPolicy.extraEgress` or `networkPolicy.pangolin.extraEgress` whose `ports` include the DB port (directly or via an `endPort` range). A non-empty `extraEgress` list alone is **not** sufficient — the guard checks port coverage, not list emptiness, so a `443`-only rule still fails.
      3. Set `networkPolicy.database.enabled=false` to opt out of chart-managed DB egress rules.
    - **Upstream Sprig `(default true ...)` quirk:** Upstream wrote `{{- $allowDatabaseEgress := (default true $npDatabase.enabled) -}}`. In Sprig/Helm templates, `default` treats boolean `false` as empty and returns `true`, making `networkPolicy.database.enabled=false` a silent no-op. Replaced with an explicit `hasKey $npDatabase "enabled"` check so `enabled=false` is honoured.
 

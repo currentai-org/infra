@@ -2562,7 +2562,7 @@
                             "type": "boolean"
                         },
                         "externalCIDRs": {
-                            "description": "Optional CIDRs used for external DB egress.",
+                            "description": "Optional CIDRs used for external DB egress. Required when database.mode=external unless an extraEgress rule covers the DB port (default 5432).",
                             "type": "array",
                             "items": {
                                 "type": "string"

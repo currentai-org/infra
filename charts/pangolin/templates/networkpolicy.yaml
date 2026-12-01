@@ -72,8 +72,22 @@
 {{- $databaseExtraIngress := $npDatabase.extraIngress | default list -}}
 {{- $databaseExtraEgress := $npDatabase.extraEgress | default list -}}
 
-{{- if and (eq $root.Values.database.mode "external") $allowDatabaseEgress (eq (len $databaseExternalCidrs) 0) (eq (len $extraEgress) 0) (eq (len $pangolinExtraEgress) 0) -}}
-{{- fail "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule (networkPolicy.database.externalCIDRs, networkPolicy.extraEgress, and networkPolicy.pangolin.extraEgress are all empty). Set networkPolicy.database.externalCIDRs, supply networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress, or set networkPolicy.database.enabled=false to opt out." -}}
+{{- $dbPortInt := int $databasePort -}}
+{{- $extraEgressCoversDbPort := false -}}
+{{- range $rule := concat $extraEgress $pangolinExtraEgress -}}
+{{- if kindIs "map" $rule -}}
+{{- range $p := ($rule.ports | default list) -}}
+{{- if kindIs "map" $p -}}
+{{- $portNum := int $p.port -}}
+{{- if or (eq $portNum $dbPortInt) (and $p.endPort (le $portNum $dbPortInt) (le $dbPortInt (int $p.endPort))) -}}
+{{- $extraEgressCoversDbPort = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and (eq $root.Values.database.mode "external") $allowDatabaseEgress (eq (len $databaseExternalCidrs) 0) (not $extraEgressCoversDbPort) -}}
+{{- fail (printf "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule for port %d (networkPolicy.database.externalCIDRs is empty and no networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress rule covers that port). Set networkPolicy.database.externalCIDRs, add an extraEgress rule whose ports include %d, or set networkPolicy.database.enabled=false to opt out." $dbPortInt $dbPortInt) -}}
 {{- end -}}
 
 {{- $npGerbil := $root.Values.networkPolicy.gerbil | default dict -}}

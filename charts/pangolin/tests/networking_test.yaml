@@ -307,7 +307,7 @@ tests:
     template: templates/networkpolicy.yaml
     asserts:
       - failedTemplate:
-          errorMessage: "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule (networkPolicy.database.externalCIDRs, networkPolicy.extraEgress, and networkPolicy.pangolin.extraEgress are all empty). Set networkPolicy.database.externalCIDRs, supply networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress, or set networkPolicy.database.enabled=false to opt out."
+          errorMessage: "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule for port 5432 (networkPolicy.database.externalCIDRs is empty and no networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress rule covers that port). Set networkPolicy.database.externalCIDRs, add an extraEgress rule whose ports include 5432, or set networkPolicy.database.enabled=false to opt out."
 
   - it: external mode honours networkPolicy.database.enabled=false without PANGOLIN-067
     set:
@@ -325,6 +325,139 @@ tests:
           value: RELEASE-NAME-pangolin-pangolin-egress
       - notExists:
           path: spec.egress[1]
+
+  - it: pangolin extraEgress covering the database port satisfies PANGOLIN-067
+    set:
+      networkPolicy:
+        enabled: true
+        pangolin:
+          extraEgress:
+            - to:
+                - ipBlock:
+                    cidr: 10.0.128.0/20
+              ports:
+                - protocol: TCP
+                  port: 5432
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-pangolin-pangolin-egress
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1].ports[0].port
+          value: 5432
+
+  - it: pangolin extraEgress covering the database port as a string satisfies PANGOLIN-067
+    set:
+      networkPolicy:
+        enabled: true
+        pangolin:
+          extraEgress:
+            - to:
+                - ipBlock:
+                    cidr: 10.0.128.0/20
+              ports:
+                - protocol: TCP
+                  port: "5432"
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    asserts:
+      - hasDocuments:
+          count: 6
+
+  - it: external mode without DB egress renders nothing when networkPolicy.enabled=false
+    set:
+      networkPolicy:
+        enabled: false
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: external mode fails when global extraEgress does not cover the database port
+    set:
+      networkPolicy:
+        enabled: true
+        extraEgress:
+          - to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+            ports:
+              - protocol: TCP
+                port: 443
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule for port 5432 (networkPolicy.database.externalCIDRs is empty and no networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress rule covers that port). Set networkPolicy.database.externalCIDRs, add an extraEgress rule whose ports include 5432, or set networkPolicy.database.enabled=false to opt out."
+
+  - it: external mode fails when pangolin extraEgress does not cover the database port
+    set:
+      networkPolicy:
+        enabled: true
+        pangolin:
+          extraEgress:
+            - to:
+                - ipBlock:
+                    cidr: 0.0.0.0/0
+              ports:
+                - protocol: TCP
+                  port: 443
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule for port 5432 (networkPolicy.database.externalCIDRs is empty and no networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress rule covers that port). Set networkPolicy.database.externalCIDRs, add an extraEgress rule whose ports include 5432, or set networkPolicy.database.enabled=false to opt out."
+
+  - it: extraEgress endPort range covering the database port satisfies PANGOLIN-067
+    set:
+      networkPolicy:
+        enabled: true
+        extraEgress:
+          - to:
+              - ipBlock:
+                  cidr: 10.0.128.0/20
+            ports:
+              - protocol: TCP
+                port: 5000
+                endPort: 5500
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    asserts:
+      - hasDocuments:
+          count: 6
+
+  - it: extraEgress must cover the configured database port, not 5432 unconditionally
+    set:
+      networkPolicy:
+        enabled: true
+        database:
+          port: 6432
+        extraEgress:
+          - to:
+              - ipBlock:
+                  cidr: 10.0.128.0/20
+            ports:
+              - protocol: TCP
+                port: 5432
+      database.mode: external
+      database.connection.existingSecretName: ext-db-secret
+    template: templates/networkpolicy.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule for port 6432 (networkPolicy.database.externalCIDRs is empty and no networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress rule covers that port). Set networkPolicy.database.externalCIDRs, add an extraEgress rule whose ports include 6432, or set networkPolicy.database.enabled=false to opt out."
 
   - it: does not render NetworkPolicy when disabled
     set:
