@@ -259,12 +259,15 @@ networkPolicy:
       - protocol: TCP
         port: 53
     # -- DNS egress destination peers.
-    # Defaults to the kube-system namespace for standard Kubernetes cluster DNS.
-    # Override this if your cluster DNS runs in a different namespace or pod selector.
+    # Defaults to both the kube-system namespace (standard Kubernetes cluster DNS) and
+    # 172.20.0.10/32 (EKS Auto Mode node-local CoreDNS, where no kube-system pods exist).
+    # Override this if your cluster DNS runs in a different namespace, pod selector, or IP.
     to: # @schema type: array ; item: object
       - namespaceSelector:
           matchLabels:
             kubernetes.io/metadata.name: kube-system
+      - ipBlock:
+          cidr: 172.20.0.10/32
 
   pangolin:
     # -- Additional ingress rules appended to the Pangolin NetworkPolicy only.

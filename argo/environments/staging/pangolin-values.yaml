@@ -180,18 +180,20 @@ traefik:
 #   - dns.to: 172.20.0.10/32 (EKS Auto Mode runs CoreDNS on the node, not as kube-system pods, so the
 #     chart's default kube-system namespaceSelector resolves to 0 endpoints in PolicyEndpoint)
 #   - next: true (port 3002 dashboard / ALB healthcheck) + integration: true (port 3003)
-#   - database.externalCIDRs: 10.0.0.0/16 (Aurora RDS PostgreSQL :5432)
+#   - database.externalCIDRs: 10.0.128.0/20, 10.0.144.0/20 (Aurora RDS PostgreSQL :5432)
+#   - allowExternalEgressHttps: true (required for cold-start Traefik badger plugin fetch from GitHub)
 #   - Traefik :8443 (containerPort for Service :443) ingress from the staging VPC ALB ENIs (tunnel.*)
 #   - Gerbil :3004 TCP ingress from the staging VPC NLB healthcheck ENIs
 networkPolicy:
-  allowExternalEgressHttps: true
+  allowExternalEgressHttps: true # required for cold-start Traefik badger plugin fetch from GitHub
   dns:
     to:
       - ipBlock:
           cidr: 172.20.0.10/32
   database:
     externalCIDRs:
-      - "10.0.0.0/16"
+      - "10.0.128.0/20"
+      - "10.0.144.0/20"
   pangolin:
     externalIngress:
       next: true

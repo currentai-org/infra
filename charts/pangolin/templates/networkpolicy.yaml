@@ -18,7 +18,7 @@
 {{- $dnsEnabled = $npDns.enabled -}}
 {{- end -}}
 {{- $dnsPorts := $npDns.ports | default (list (dict "protocol" "UDP" "port" 53) (dict "protocol" "TCP" "port" 53)) -}}
-{{- $dnsTo := $npDns.to | default (list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "kube-system")))) -}}
+{{- $dnsTo := $npDns.to | default (list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "kube-system"))) (dict "ipBlock" (dict "cidr" "172.20.0.10/32"))) -}}
 {{- $dnsEgress := dict "to" $dnsTo "ports" $dnsPorts -}}
 
 {{- $npPangolin := $root.Values.networkPolicy.pangolin | default dict -}}
@@ -62,12 +62,19 @@
 {{- $controllerExtraEgress := $npController.extraEgress | default list -}}
 
 {{- $npDatabase := $root.Values.networkPolicy.database | default dict -}}
-{{- $allowDatabaseEgress := (default true $npDatabase.enabled) -}}
+{{- $allowDatabaseEgress := true -}}
+{{- if hasKey $npDatabase "enabled" -}}
+{{- $allowDatabaseEgress = $npDatabase.enabled -}}
+{{- end -}}
 {{- $databasePort := (default 5432 $npDatabase.port) -}}
 {{- $databaseCnpgPeers := $npDatabase.cnpgPeers | default list -}}
 {{- $databaseExternalCidrs := $npDatabase.externalCIDRs | default list -}}
 {{- $databaseExtraIngress := $npDatabase.extraIngress | default list -}}
 {{- $databaseExtraEgress := $npDatabase.extraEgress | default list -}}
+
+{{- if and (eq $root.Values.database.mode "external") $allowDatabaseEgress (eq (len $databaseExternalCidrs) 0) (eq (len $extraEgress) 0) (eq (len $pangolinExtraEgress) 0) -}}
+{{- fail "PANGOLIN-067: database.mode=external with networkPolicy.enabled=true and networkPolicy.database.enabled=true would render no DB egress rule (networkPolicy.database.externalCIDRs, networkPolicy.extraEgress, and networkPolicy.pangolin.extraEgress are all empty). Set networkPolicy.database.externalCIDRs, supply networkPolicy.extraEgress or networkPolicy.pangolin.extraEgress, or set networkPolicy.database.enabled=false to opt out." -}}
+{{- end -}}
 
 {{- $npGerbil := $root.Values.networkPolicy.gerbil | default dict -}}
 {{- $allowGerbilWireguardUdpEgress := (default true $npGerbil.allowWireguardUdpEgress) -}}

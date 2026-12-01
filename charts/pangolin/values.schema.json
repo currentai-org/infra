@@ -2613,11 +2613,19 @@
                             }
                         },
                         "to": {
-                            "description": "DNS egress destination peers. Defaults to the kube-system namespace for standard Kubernetes cluster DNS. Override this if your cluster DNS runs in a different namespace or pod selector.",
+                            "description": "DNS egress destination peers. Defaults to both the kube-system namespace (standard Kubernetes cluster DNS) and 172.20.0.10/32 (EKS Auto Mode node-local CoreDNS, where no kube-system pods exist). Override this if your cluster DNS runs in a different namespace, pod selector, or IP.",
                             "type": "array",
                             "items": {
                                 "type": "object",
                                 "properties": {
+                                    "ipBlock": {
+                                        "type": "object",
+                                        "properties": {
+                                            "cidr": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
                                     "namespaceSelector": {
                                         "type": "object",
                                         "properties": {

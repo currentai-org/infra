@@ -132,15 +132,18 @@ traefik:
 
 # EKS Auto Mode runs CoreDNS on the node (172.20.0.10), not as kube-system pods, so dns.to must
 # allow 172.20.0.10/32 explicitly; Traefik's containerPort is 8443 (Service 443 -> targetPort 8443).
+# allowExternalEgressHttps stays true because Traefik fetches the badger plugin from GitHub
+# (github.com/fosrl/badger) over HTTPS on cold start when the plugin cache is empty.
 networkPolicy:
-  allowExternalEgressHttps: true
+  allowExternalEgressHttps: true # required for cold-start Traefik badger plugin fetch from GitHub
   dns:
     to:
       - ipBlock:
           cidr: 172.20.0.10/32
   database:
     externalCIDRs:
-      - "10.1.0.0/16"
+      - "10.1.128.0/20"
+      - "10.1.144.0/20"
   pangolin:
     externalIngress:
       next: true
