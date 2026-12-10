@@ -42,6 +42,7 @@ jobs:
 
     steps:
       - name: Verify Confirmation
+        working-directory: .
         env:
           CONFIRM: ${{ inputs.confirm }}
         run: |
