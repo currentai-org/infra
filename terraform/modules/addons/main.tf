@@ -43,7 +43,23 @@ resource "helm_release" "argocd" {
 
   values = [
     yamlencode({
+      controller = {
+        replicas = 1
+      }
+      server = {
+        replicas = 1
+      }
+      applicationSet = {
+        replicas = 1
+      }
+      dex = {
+        enabled = true
+      }
+      redis = {
+        enabled = true
+      }
       repoServer = {
+        replicas = 1
         resources = {
           requests = {
             cpu    = "100m"
