@@ -1,17 +1,23 @@
-# TODO: Solution: Make sure to uninstall/delete your Helm releases (or Kubernetes Ingresses/Services
-# of type LoadBalancer) before running this destroy workflow. This gives the AWS Load Balancer
-# Controller time to clean up the AWS load balancers and security groups.
-
 name: Destroy Staging
 
 on:
   workflow_dispatch:
-    # TODO: To enable a confirmation check, uncomment the inputs and step below:
-    # inputs:
-    #   confirm:
-    #     description: 'Type "destroy" to confirm you want to destroy the staging environment'
-    #     required: true
-    #     default: 'no'
+    inputs:
+      confirm:
+        description: 'Type "destroy" to confirm destroying the staging environment'
+        type: string
+        required: true
+        default: 'no'
+      delete_pvcs:
+        description: 'Delete PVCs before cluster teardown to prevent orphaned EBS volumes'
+        type: boolean
+        required: false
+        default: true
+      force_aws_cleanup:
+        description: 'If terraform destroy hits leftover LBs/TGs/SGs in the staging VPC, clean them up and retry'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   id-token: write
@@ -19,42 +25,225 @@ permissions:
 
 jobs:
   destroy:
+    name: Destroy Staging (eu-north-1)
     runs-on: ubuntu-latest
+    concurrency:
+      group: terraform-staging
+      cancel-in-progress: false
 
-    # environment: staging
+    env:
+      AWS_REGION: eu-north-1
+      CLUSTER_NAME: staging-cluster
+      VPC_NAME: staging-currentai-vpc
 
     defaults:
       run:
         working-directory: terraform/environments/staging
 
     steps:
-      # - name: Verify Confirmation
-      #   run: |
-      #     if [ "${{ github.event.inputs.confirm }}" != "destroy" ]; then
-      #       echo "Confirmation failed. Expected 'destroy', got '${{ github.event.inputs.confirm }}'."
-      #       exit 1
-      #     fi
+      - name: Verify Confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "destroy" ]; then
+            echo "Confirmation failed. Expected 'destroy', got '$CONFIRM'."
+            exit 1
+          fi
 
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-north-1
+          aws-region: ${{ env.AWS_REGION }}
 
-      - uses: hashicorp/setup-terraform@v3
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
 
-      - run: terraform init
+      - name: Terraform Init
+        run: terraform init
 
-      - name: Clean Kubernetes state if EKS is gone
+      - name: Resolve Staging VPC ID
         run: |
-          CLUSTER_STATUS=$(aws eks describe-cluster --name staging-cluster --region eu-north-1 --query "cluster.status" --output text 2>/dev/null || echo "NOT_FOUND")
+          VPC_ID=$(terraform output -raw vpc_id 2>/dev/null || true)
+          if [ -z "$VPC_ID" ] || [ "$VPC_ID" = "None" ]; then
+            VPC_ID=$(aws ec2 describe-vpcs --region "$AWS_REGION" \
+              --filters "Name=tag:Name,Values=$VPC_NAME" \
+              --query "Vpcs[0].VpcId" --output text 2>/dev/null || true)
+          fi
+          if [ "$VPC_ID" = "None" ]; then
+            VPC_ID=""
+          fi
+          echo "STAGING_VPC_ID=$VPC_ID" >> "$GITHUB_ENV"
+          echo "Resolved staging VPC ID: ${VPC_ID:-<none>}"
+
+      - name: Pre-destroy Kubernetes Cleanup (Argo CD, Ingresses, LoadBalancers, PVCs)
+        env:
+          DELETE_PVCS: ${{ inputs.delete_pvcs }}
+        run: |
+          CLUSTER_STATUS=$(aws eks describe-cluster --name "$CLUSTER_NAME" --region "$AWS_REGION" \
+            --query "cluster.status" --output text 2>/dev/null || echo "NOT_FOUND")
           echo "EKS Cluster status: $CLUSTER_STATUS"
-          if [ "$CLUSTER_STATUS" = "NOT_FOUND" ] || [ "$CLUSTER_STATUS" = "DELETING" ]; then
-            echo "EKS Cluster is not running. Removing kubernetes/helm resources from state..."
+
+          if [ "$CLUSTER_STATUS" != "ACTIVE" ]; then
+            echo "EKS cluster is not ACTIVE ($CLUSTER_STATUS). Skipping in-cluster cleanup."
+            exit 0
+          fi
+
+          aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
+
+          echo "Scaling down Argo CD to prevent selfHeal from recreating resources..."
+          kubectl scale deployment -n argocd --all --replicas=0 --timeout=30s || true
+          kubectl scale statefulset -n argocd --all --replicas=0 --timeout=30s || true
+
+          echo "Deleting Kubernetes Ingresses (ALBs)..."
+          kubectl delete ingress --all --all-namespaces --wait=false || true
+
+          echo "Deleting Kubernetes Services of type LoadBalancer (NLBs)..."
+          kubectl get svc -A -o json \
+            | jq -r '.items[] | select(.spec.type=="LoadBalancer") | "\(.metadata.namespace) \(.metadata.name)"' \
+            | xargs -r -n2 sh -c 'echo "Deleting LoadBalancer service $1/$2"; kubectl delete svc -n "$1" "$2" --wait=false || true' _
+
+          if [ "$DELETE_PVCS" = "true" ]; then
+            echo "Scaling down non-system workloads to release PVC mounts..."
+            for ns in $(kubectl get ns -o jsonpath='{.items[*].metadata.name}'); do
+              case "$ns" in
+                kube-system|kube-public|kube-node-lease|argocd|external-secrets) continue ;;
+              esac
+              kubectl scale deployment -n "$ns" --all --replicas=0 --timeout=30s || true
+              kubectl scale statefulset -n "$ns" --all --replicas=0 --timeout=30s || true
+            done
+
+            echo "Deleting all PVCs so EBS CSI deletes underlying volumes..."
+            kubectl delete pvc --all --all-namespaces --wait=false || true
+          fi
+
+          if [ -n "$STAGING_VPC_ID" ]; then
+            echo "Waiting for EKS Auto Mode to delete ALBs/NLBs and release ELB ENIs in $STAGING_VPC_ID..."
+            for i in $(seq 1 30); do
+              LB_COUNT=$(aws elbv2 describe-load-balancers --region "$AWS_REGION" \
+                --query "length(LoadBalancers[?VpcId=='$STAGING_VPC_ID'])" --output text 2>/dev/null || echo "0")
+              ENI_COUNT=$(aws ec2 describe-network-interfaces --region "$AWS_REGION" \
+                --filters "Name=vpc-id,Values=$STAGING_VPC_ID" "Name=requester-id,Values=amazon-elb" \
+                --query "length(NetworkInterfaces)" --output text 2>/dev/null || echo "0")
+              echo "Poll $i/30: remaining LBs=$LB_COUNT, ELB ENIs=$ENI_COUNT"
+              if [ "$LB_COUNT" = "0" ] && [ "$ENI_COUNT" = "0" ]; then
+                break
+              fi
+              sleep 10
+            done
+          fi
+
+      - name: Pass 1 - Destroy module.addons or Clean Dead K8s State
+        run: |
+          CLUSTER_STATUS=$(aws eks describe-cluster --name "$CLUSTER_NAME" --region "$AWS_REGION" \
+            --query "cluster.status" --output text 2>/dev/null || echo "NOT_FOUND")
+          echo "EKS Cluster status: $CLUSTER_STATUS"
+
+          if [ "$CLUSTER_STATUS" = "ACTIVE" ]; then
+            if terraform state list | grep -q '^module\.addons\.'; then
+              echo "Destroying module.addons while EKS API is still reachable..."
+              terraform destroy -target=module.addons -auto-approve || true
+            fi
+          elif [ "$CLUSTER_STATUS" = "NOT_FOUND" ] || [ "$CLUSTER_STATUS" = "DELETING" ]; then
+            echo "EKS cluster is gone. Removing kubernetes/helm resources from Terraform state..."
             (terraform state list | grep -E '(^|\.)(kubernetes_|helm_)' || true) | xargs -r terraform state rm
           fi
 
-      - run: terraform destroy -auto-approve
+      - name: Pass 2 - Terraform Destroy (with optional AWS fallback cleanup)
+        env:
+          FORCE_AWS_CLEANUP: ${{ inputs.force_aws_cleanup }}
+        run: |
+          if terraform destroy -auto-approve; then
+            echo "Staging Terraform destroy completed cleanly."
+            exit 0
+          fi
+
+          if [ "$FORCE_AWS_CLEANUP" != "true" ]; then
+            echo "Terraform destroy failed and force_aws_cleanup is disabled."
+            exit 1
+          fi
+
+          echo "Terraform destroy failed. Running fallback AWS cleanup in staging VPC..."
+
+          CLUSTER_STATUS=$(aws eks describe-cluster --name "$CLUSTER_NAME" --region "$AWS_REGION" \
+            --query "cluster.status" --output text 2>/dev/null || echo "NOT_FOUND")
+          if [ "$CLUSTER_STATUS" = "NOT_FOUND" ] || [ "$CLUSTER_STATUS" = "DELETING" ]; then
+            echo "Removing any remaining kubernetes/helm resources from state..."
+            (terraform state list | grep -E '(^|\.)(kubernetes_|helm_)' || true) | xargs -r terraform state rm
+          fi
+
+          if [ -n "$STAGING_VPC_ID" ]; then
+            # 1. Delete any remaining ALBs/NLBs in the staging VPC
+            ELB_ARNS=$(aws elbv2 describe-load-balancers --region "$AWS_REGION" \
+              --query "LoadBalancers[?VpcId=='$STAGING_VPC_ID'].LoadBalancerArn" --output text 2>/dev/null || true)
+            for arn in $ELB_ARNS; do
+              if [ -n "$arn" ] && [ "$arn" != "None" ]; then
+                echo "Deleting Load Balancer $arn..."
+                aws elbv2 delete-load-balancer --region "$AWS_REGION" --load-balancer-arn "$arn" || true
+              fi
+            done
+
+            # 2. Wait for ELB ENIs to detach before deleting target groups and security groups
+            for i in $(seq 1 18); do
+              ENI_COUNT=$(aws ec2 describe-network-interfaces --region "$AWS_REGION" \
+                --filters "Name=vpc-id,Values=$STAGING_VPC_ID" "Name=requester-id,Values=amazon-elb" \
+                --query "length(NetworkInterfaces)" --output text 2>/dev/null || echo "0")
+              echo "Fallback ENI poll $i/18: remaining ELB ENIs=$ENI_COUNT"
+              if [ "$ENI_COUNT" = "0" ]; then
+                break
+              fi
+              sleep 10
+            done
+
+            # 3. Delete any remaining Target Groups in the staging VPC
+            TG_ARNS=$(aws elbv2 describe-target-groups --region "$AWS_REGION" \
+              --query "TargetGroups[?VpcId=='$STAGING_VPC_ID'].TargetGroupArn" --output text 2>/dev/null || true)
+            for arn in $TG_ARNS; do
+              if [ -n "$arn" ] && [ "$arn" != "None" ]; then
+                echo "Deleting Target Group $arn..."
+                aws elbv2 delete-target-group --region "$AWS_REGION" --target-group-arn "$arn" || true
+              fi
+            done
+
+            # 4. Delete cluster/ELB-managed Security Groups in the staging VPC
+            SG_IDS=$(
+              {
+                aws ec2 describe-security-groups --region "$AWS_REGION" \
+                  --filters "Name=vpc-id,Values=$STAGING_VPC_ID" "Name=tag:elbv2.k8s.aws/cluster,Values=$CLUSTER_NAME" \
+                  --query "SecurityGroups[*].GroupId" --output text 2>/dev/null || true
+                aws ec2 describe-security-groups --region "$AWS_REGION" \
+                  --filters "Name=vpc-id,Values=$STAGING_VPC_ID" "Name=tag:eks:eks-cluster-name,Values=$CLUSTER_NAME" \
+                  --query "SecurityGroups[*].GroupId" --output text 2>/dev/null || true
+                aws ec2 describe-security-groups --region "$AWS_REGION" \
+                  --filters "Name=vpc-id,Values=$STAGING_VPC_ID" "Name=tag-key,Values=kubernetes.io/cluster/$CLUSTER_NAME" \
+                  --query "SecurityGroups[*].GroupId" --output text 2>/dev/null || true
+              } | tr '\t' '\n' | grep -E '^sg-' | sort -u || true
+            )
+
+            for sg in $SG_IDS; do
+              echo "Revoking rules on security group $sg..."
+              INGRESS=$(aws ec2 describe-security-groups --region "$AWS_REGION" --group-ids "$sg" \
+                --query "SecurityGroups[0].IpPermissions" --output json 2>/dev/null || echo "[]")
+              if [ "$INGRESS" != "[]" ] && [ -n "$INGRESS" ]; then
+                aws ec2 revoke-security-group-ingress --region "$AWS_REGION" --group-id "$sg" --ip-permissions "$INGRESS" || true
+              fi
+              EGRESS=$(aws ec2 describe-security-groups --region "$AWS_REGION" --group-ids "$sg" \
+                --query "SecurityGroups[0].IpPermissionsEgress" --output json 2>/dev/null || echo "[]")
+              if [ "$EGRESS" != "[]" ] && [ -n "$EGRESS" ]; then
+                aws ec2 revoke-security-group-egress --region "$AWS_REGION" --group-id "$sg" --ip-permissions "$EGRESS" || true
+              fi
+            done
+
+            for sg in $SG_IDS; do
+              echo "Deleting security group $sg..."
+              aws ec2 delete-security-group --region "$AWS_REGION" --group-id "$sg" || true
+            done
+          fi
+
+          echo "Retrying terraform destroy..."
+          terraform destroy -auto-approve
