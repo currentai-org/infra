@@ -25,3 +25,7 @@ argocdNotifications:
   slackTokenProperty: "ARGOCD_NOTIFICATIONS_SLACK_TOKEN"
   emailUsernameProperty: "ARGOCD_NOTIFICATIONS_EMAIL_USERNAME"
   emailPasswordProperty: "ARGOCD_NOTIFICATIONS_EMAIL_PASSWORD"
+
+dashboards:
+  currentbot:
+    enabled: true

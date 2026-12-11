@@ -1,0 +1,68 @@
+# Production values overlay for charts/currentbot.
+#
+# Prerequisites:
+#   1. StorageClass `ebs-sc-retain` deployed by argo/apps/production/storage-class.yaml (sync-wave 0).
+#   2. Doppler syncing secrets into Kubernetes Secret `currentbot-secrets` in namespace `currentai-currentbot`
+#      (update `secrets.existingSecret` below if your Doppler Secret name differs).
+#   3. If ghcr.io/currentai-org/currentbot is private, sync a dockerconfigjson pull secret and list it
+#      under `imagePullSecrets`.
+#   4. Configure an AWS Backup / EBS DLM daily snapshot policy on the provisioned EBS volume for
+#      point-in-time recovery of /data (ledger.json, done-notices.json).
+
+image:
+  repository: ghcr.io/currentai-org/currentbot
+  tag: "sha-cc43103f2b35162c8c073553f543652bcb6e47fd"
+  # TODO: Pin immutable sha256 digest from GHCR / cosign verify before promoting to production.
+  digest: ""
+
+# Uncomment if the GHCR package is private:
+# imagePullSecrets:
+#   - name: ghcr-pull-secret
+
+persistence:
+  enabled: true
+  storageClassName: ebs-sc-retain
+  size: 10Gi
+
+secrets:
+  # Kubernetes Secret populated by Doppler in namespace `currentai-currentbot`.
+  existingSecret: "currentbot-secrets"
+
+# Non-secret config. Keys left null are omitted from the ConfigMap so Doppler can supply them
+# (or leave them unset). Set them here if you want GitOps-managed non-secret config instead.
+config:
+  SLACK_ALLOW_BOTS: "mentions"
+  CURRENTBOT_GUARD_TEAMS: "IWS"
+  CURRENTBOT_GUARD_ORG: "iws26"
+  CURRENTBOT_MODEL: "mistralai/mistral-large-2610"
+  # SLACK_WORKSPACE_URL: "https://<workspace>.slack.com"
+  # SLACK_ALLOWED_CHANNELS: "C00000000"
+  # SLACK_FREE_RESPONSE_CHANNELS: ""
+  # SLACK_ALLOWED_USERS: "U00000000"
+  # SLACK_ADMIN_USERS: "U00000000"
+  # MISTRAL_CHAT_BASE_URL: "https://<router>/v1"
+  # CURRENTBOT_OWNERS_ISSUE: "IWS-123"
+  # CURRENTBOT_DECIDER_SLACK_ID: "U00000000"
+  # CURRENTBOT_NOTION_TASK_BOARD: ""
+  # CURRENTBOT_MEMORY_DB: ""
+  # CURRENTBOT_MEMORY_CHANNELS: ""
+
+networkPolicy:
+  enabled: true
+  dns:
+    enabled: true
+    # EKS Auto Mode runs CoreDNS on the node at 172.20.0.10, not as kube-system pods.
+    to:
+      - ipBlock:
+          cidr: 172.20.0.10/32
+  allowHttpsEgress: true
+  allowSshEgress: false
+  # Add an egress rule if MISTRAL_CHAT_BASE_URL targets a private/in-cluster router:
+  # extraEgress:
+  #   - to:
+  #       - ipBlock:
+  #           cidr: 10.1.0.0/16
+  #     ports:
+  #       - protocol: TCP
+  #         port: 443
+  extraEgress: []

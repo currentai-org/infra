@@ -1,0 +1,152 @@
+# Default values for charts/currentbot.
+# Environment-specific overrides live in argo/environments/{staging,production}/currentbot-values.yaml.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/currentai-org/currentbot
+  # Commit-pinned tag published by currentai-org/currentbot CI (linux/amd64 only).
+  tag: "sha-cc43103f2b35162c8c073553f543652bcb6e47fd"
+  # Pin an immutable sha256 digest (e.g. "sha256:...") in environment values after verifying with cosign:
+  #   cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  #     --certificate-identity https://github.com/currentai-org/currentbot/.github/workflows/ci.yml@refs/heads/main \
+  #     ghcr.io/currentai-org/currentbot@sha256:...
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Attach an imagePullSecret if ghcr.io/currentai-org/currentbot is private (e.g. [{ name: ghcr-pull-secret }]).
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # Currentbot never calls the Kubernetes API; do not mount a cluster token inside an LLM agent container.
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# Matches the container's non-root user (currentbot, uid 10001) and satisfies the "restricted" Pod Security Standard.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# Give tini + hermes gateway run time to finish in-flight Slack turns and Linear writes on SIGTERM.
+terminationGracePeriodSeconds: 120
+
+# CI publishes linux/amd64 images only.
+nodeSelector:
+  kubernetes.io/arch: amd64
+
+tolerations: []
+affinity: {}
+
+# Container runs Python (hermes gateway) + 2 Node.js MCP servers (linear-strict, notion-mcp) + 1-2 Go MCP servers.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1536Mi
+
+# Writable scratch space for readOnlyRootFilesystem: true (matches compose.yaml tmpfs /tmp:size=64m).
+tmpfsSizeLimit: 64Mi
+
+# Persistent /data volume holding Hermes sessions (auto-pruned after 7d), guard ledgers (ledger.json,
+# done-notices.json), and linear-strict state. Uses ebs-sc-retain + Argo/Helm delete protection so the
+# volume survives upgrades, rollbacks, and accidental app deletion.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClassName: ebs-sc-retain
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+  annotations:
+    # Protect the PVC from both Argo CD automated prune and Application deletion.
+    argocd.argoproj.io/sync-options: "Prune=false,Delete=false"
+    # Prevent Helm from deleting the PVC on upgrade/uninstall.
+    helm.sh/resource-policy: keep
+
+# Kubernetes Secret synced into the namespace by Doppler, holding secret env vars from hermes/settings.txt:
+#   SLACK_BOT_TOKEN, SLACK_APP_TOKEN, LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET (or LINEAR_API_TOKEN),
+#   MISTRAL_CHAT_API_KEY, NOTION_API_TOKEN, GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID,
+#   GITHUB_APP_PRIVATE_KEY, OSO_API_KEY, and optionally TAFEREEL_KEY + TAFEREEL_DEPLOY_KEY.
+# Mounted after the ConfigMap in envFrom so Doppler values can also supply or override any config key.
+secrets:
+  existingSecret: "currentbot-secrets"
+  optional: false
+
+# Non-secret environment variables rendered into the ConfigMap (matching hermes/settings.txt).
+# Keys set to null are omitted from the ConfigMap (so Doppler may supply them or leave them unset).
+# Keys set to "" are explicitly passed as empty strings (e.g. CURRENTBOT_NOTION_TASK_BOARD: "" turns it off).
+config:
+  SLACK_WORKSPACE_URL: null
+  SLACK_ALLOWED_CHANNELS: null
+  SLACK_FREE_RESPONSE_CHANNELS: null
+  SLACK_ALLOWED_USERS: null
+  SLACK_ADMIN_USERS: null
+  SLACK_ALLOW_BOTS: "mentions"
+  SLACK_HOME_CHANNEL: null
+  SLACK_ALLOW_ALL_USERS: null
+  CURRENTBOT_GUARD_TEAMS: "IWS"
+  CURRENTBOT_GUARD_ORG: "iws26"
+  CURRENTBOT_OWNERS_ISSUE: null
+  CURRENTBOT_DECIDER_SLACK_ID: null
+  MISTRAL_CHAT_BASE_URL: null
+  CURRENTBOT_MODEL: "mistralai/mistral-large-2610"
+  CURRENTBOT_NOTION_TASK_BOARD: null
+  CURRENTBOT_MEMORY_DB: null
+  CURRENTBOT_MEMORY_CHANNELS: null
+
+# Additional explicit env entries (Kubernetes EnvVar list) if needed.
+extraEnv: []
+
+# Exec probes using Currentbot's built-in readiness/liveness script (bin/healthcheck.py).
+probes:
+  startup:
+    enabled: true
+    periodSeconds: 10
+    timeoutSeconds: 20
+    failureThreshold: 12
+  liveness:
+    enabled: true
+    periodSeconds: 60
+    timeoutSeconds: 20
+    failureThreshold: 3
+
+# Default-deny ingress (Slack Socket Mode is outbound-only) + allowlisted egress.
+networkPolicy:
+  enabled: true
+  dns:
+    enabled: true
+    # EKS Auto Mode runs CoreDNS on the node at 172.20.0.10, not as kube-system pods.
+    to:
+      - ipBlock:
+          cidr: 172.20.0.10/32
+  allowHttpsEgress: true
+  # Block AWS IMDS and RFC1918 cluster/VPC ranges from generic public HTTPS egress.
+  # If MISTRAL_CHAT_BASE_URL targets an internal/VPC endpoint, allow it via extraEgress below.
+  httpsEgressExcept:
+    - 169.254.169.254/32
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+  # Enable only when TAFEREEL_KEY + TAFEREEL_DEPLOY_KEY are configured (git over SSH to github.com:22).
+  allowSshEgress: false
+  extraEgress: []

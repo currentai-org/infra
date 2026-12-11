@@ -1,0 +1,6 @@
+apiVersion: v2
+name: currentbot
+description: Hardened singleton deployment of Currentbot (Hermes Agent on Slack Socket Mode)
+type: application
+version: 0.1.0
+appVersion: "hermes-v1.0.0"
