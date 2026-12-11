@@ -83,14 +83,24 @@ persistence:
     # Prevent Helm from deleting the PVC on upgrade/uninstall.
     helm.sh/resource-policy: keep
 
-# Kubernetes Secret synced into the namespace by Doppler, holding secret env vars from hermes/settings.txt:
+# Kubernetes Secret synced from AWS Secrets Manager (via External Secrets Operator) or Doppler, holding
+# secret env vars from hermes/settings.txt:
 #   SLACK_BOT_TOKEN, SLACK_APP_TOKEN, LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET (or LINEAR_API_TOKEN),
 #   MISTRAL_CHAT_API_KEY, NOTION_API_TOKEN, GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID,
 #   GITHUB_APP_PRIVATE_KEY, OSO_API_KEY, and optionally TAFEREEL_KEY + TAFEREEL_DEPLOY_KEY.
-# Mounted after the ConfigMap in envFrom so Doppler values can also supply or override any config key.
+# Mounted after the ConfigMap in envFrom so secret values can also supply or override any config key.
 secrets:
   existingSecret: "currentbot-secrets"
   optional: false
+  externalSecret:
+    enabled: true
+    remoteKey: "prd/currentbot"
+    refreshInterval: "1h"
+    creationPolicy: "Owner"
+    deletionPolicy: "Retain"
+    secretStoreRef:
+      name: "aws-secretsmanager"
+      kind: "ClusterSecretStore"
 
 # Non-secret environment variables rendered into the ConfigMap (matching hermes/settings.txt).
 # Keys set to null are omitted from the ConfigMap (so Doppler may supply them or leave them unset).

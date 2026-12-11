@@ -23,8 +23,11 @@ persistence:
   size: 10Gi
 
 secrets:
-  # Kubernetes Secret populated by Doppler in namespace `currentai-currentbot`.
+  # Kubernetes Secret synced by External Secrets Operator from AWS Secrets Manager (`stg/currentbot`).
   existingSecret: "currentbot-secrets"
+  externalSecret:
+    enabled: true
+    remoteKey: "stg/currentbot"
 
 # Non-secret config. Keys left null are omitted from the ConfigMap so Doppler can supply them
 # (or leave them unset). Set them here if you want GitOps-managed non-secret config instead.
