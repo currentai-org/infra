@@ -101,6 +101,14 @@ jobs:
           kubectl scale deployment -n argocd --all --replicas=0 --timeout=30s || true
           kubectl scale statefulset -n argocd --all --replicas=0 --timeout=30s || true
 
+          echo "Stripping finalizers from Argo CD CRs so the argocd namespace can terminate cleanly..."
+          for crd in applications.argoproj.io applicationsets.argoproj.io appprojects.argoproj.io; do
+            for name in $(kubectl get "$crd" -n argocd -o jsonpath='{.items[*].metadata.name}' 2>/dev/null || true); do
+              kubectl patch "$crd" "$name" -n argocd --type=merge -p '{"metadata":{"finalizers":null}}' || true
+            done
+            kubectl delete "$crd" --all -n argocd --wait=false 2>/dev/null || true
+          done
+
           echo "Deleting Kubernetes Ingresses (ALBs)..."
           kubectl delete ingress --all --all-namespaces --wait=false || true
 
@@ -148,7 +156,19 @@ jobs:
           if [ "$CLUSTER_STATUS" = "ACTIVE" ]; then
             if terraform state list | grep -q '^module\.addons\.'; then
               echo "Destroying module.addons while EKS API is still reachable..."
-              terraform destroy -target=module.addons -auto-approve || true
+              if ! terraform destroy -target=module.addons -auto-approve; then
+                echo "module.addons destroy failed; clearing any Terminating addon namespaces..."
+                for ns in argocd external-secrets; do
+                  PHASE=$(kubectl get ns "$ns" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+                  if [ "$PHASE" = "Terminating" ]; then
+                    echo "Finalizing stuck Terminating namespace $ns..."
+                    kubectl get ns "$ns" -o json \
+                      | jq '.spec.finalizers = []' \
+                      | kubectl replace --raw "/api/v1/namespaces/$ns/finalize" -f - >/dev/null || true
+                  fi
+                done
+                terraform destroy -target=module.addons -auto-approve || true
+              fi
             fi
           elif [ "$CLUSTER_STATUS" = "NOT_FOUND" ] || [ "$CLUSTER_STATUS" = "DELETING" ]; then
             echo "EKS cluster is gone. Removing kubernetes/helm resources from Terraform state..."
