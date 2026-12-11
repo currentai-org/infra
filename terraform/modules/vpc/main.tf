@@ -110,7 +110,7 @@ resource "aws_route_table" "private" {
     nat_gateway_id = aws_nat_gateway.nat[count.index].id
   }
 
-  # Allow standalone aws_route resources (e.g. modules/e2b-peering) to attach routes to the private
+  # Allow standalone aws_route resources to attach routes to the private
   # route tables without fighting the inline 0.0.0.0/0 NAT route or interrupting live NAT traffic.
   lifecycle {
     ignore_changes = [route]

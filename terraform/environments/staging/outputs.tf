@@ -4,13 +4,8 @@ output "vpc_id" {
 }
 
 output "vpc_cidr_block" {
-  description = "VPC IPv4 CIDR block (pass as peer_vpc_cidr to E2B)"
+  description = "VPC IPv4 CIDR block"
   value       = module.vpc.vpc_cidr_block
-}
-
-output "e2b_peering_connection_id" {
-  description = "Cross-account/inter-region VPC peering connection ID to pass to E2B, or null when peering is disabled"
-  value       = length(module.e2b_peering) > 0 ? module.e2b_peering[0].peering_connection_id : null
 }
 
 output "eks_cluster_name" {

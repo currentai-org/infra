@@ -8,38 +8,6 @@ certificateArn: "arn:aws:acm:eu-north-1:513370128820:certificate/48b9eb81-2624-4
 # are configured on those IngressClassParams and are intentionally omitted from individual Ingresses.
 
 ingresses:
-  # agent-app (:8731) — public API reached by the web app.
-  # healthcheck-path is required: agent-app's /healthz doesn't serve on `/`.
-  - enabled: true
-    name: agent-service-ingress
-    namespace: agent-service
-    ingressClassName: alb-public
-    host: agent-service.{{ .Values.domain }}
-    annotations:
-      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
-      alb.ingress.kubernetes.io/ssl-redirect: "443"
-      alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
-      alb.ingress.kubernetes.io/healthcheck-path: /healthz
-    targetService:
-      name: currentai-agent-service-app
-      port: 80
-
-  # agent-gateway public port (:8733) ONLY — nonce-authenticated routes called by E2B sandboxes.
-  # Private grant port (:8732) is NEVER exposed via Ingress and is restricted by NetworkPolicy to agent-app.
-  - enabled: true
-    name: agent-gateway-ingress
-    namespace: agent-service
-    ingressClassName: alb-public
-    host: agent-gateway.{{ .Values.domain }}
-    annotations:
-      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
-      alb.ingress.kubernetes.io/ssl-redirect: "443"
-      alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
-      alb.ingress.kubernetes.io/healthcheck-path: /healthz
-    targetService:
-      name: currentai-agent-service-gateway
-      port: 8733
-
   # --- Pangolin (CUR-1266 managed local-inference, charts/pangolin) -------------------------------
   # Split across two ALBs deliberately -- see charts/pangolin/LOCAL-PATCHES.md "Hostname layout":
   # the dashboard is an admin UI that can mint tunnels/API keys, and newt (the tunnel client) dials

@@ -52,11 +52,6 @@ variable "redis_port" {
   default     = 6379
 }
 
-variable "agent_service_secret_name" {
-  type        = string
-  description = "AWS Secrets Manager secret name for agent-service (synced from Doppler)"
-}
-
 variable "pangolin_secret_name" {
   type        = string
   description = "AWS Secrets Manager secret name for pangolin (synced from Doppler)"

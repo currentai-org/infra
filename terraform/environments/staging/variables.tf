@@ -97,33 +97,3 @@ variable "smtp_host" {
   type        = string
   description = "SMTP server hostname for Argo CD notifications"
 }
-
-variable "e2b_peer_account_id" {
-  type        = string
-  description = "Dedicated E2B AWS account ID (12 digits); leave empty until E2B host is created"
-  default     = ""
-}
-
-variable "e2b_peer_region" {
-  type        = string
-  description = "AWS region of the E2B sandbox host"
-  default     = "eu-central-1"
-}
-
-variable "e2b_peer_vpc_id" {
-  type        = string
-  description = "E2B sandbox VPC ID (vpc-...); leave empty to skip VPC peering"
-  default     = ""
-}
-
-variable "e2b_peer_vpc_cidr" {
-  type        = string
-  description = "IPv4 CIDR of the E2B sandbox VPC"
-  default     = "10.10.0.0/16"
-}
-
-variable "e2b_peering_accepted" {
-  type        = bool
-  description = "Set true after E2B accepts the peering connection to enable requester remote DNS resolution"
-  default     = false
-}

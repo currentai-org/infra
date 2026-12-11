@@ -23,12 +23,3 @@ enable_non_cluster_redis = false
 
 alert_email = "sean@currentai.org"
 smtp_host   = "email-smtp.eu-north-1.amazonaws.com"
-
-# Cross-account / inter-region peering to staging E2B host (eu-central-1).
-# Populate e2b_peer_account_id and e2b_peer_vpc_id after standing up the develop E2B stack,
-# apply once, accept on E2B with the output pcx-... ID, then set e2b_peering_accepted = true.
-e2b_peer_account_id  = "179685594877"
-e2b_peer_region      = "eu-central-1"
-e2b_peer_vpc_id      = ""
-e2b_peer_vpc_cidr    = "10.10.0.0/16"
-e2b_peering_accepted = false

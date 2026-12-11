@@ -52,10 +52,6 @@ resource "aws_secretsmanager_secret_version" "infra_managed" {
 }
 
 # --- 3. Data sources for existing Doppler-managed Secrets Manager secrets ---
-data "aws_secretsmanager_secret" "agent_service" {
-  name = var.agent_service_secret_name
-}
-
 data "aws_secretsmanager_secret" "pangolin" {
   name = var.pangolin_secret_name
 }
@@ -110,7 +106,6 @@ resource "aws_iam_policy" "external_secrets_secretsmanager_access" {
           [
             aws_secretsmanager_secret.rds_password.arn,
             aws_secretsmanager_secret.infra_managed.arn,
-            data.aws_secretsmanager_secret.agent_service.arn,
             data.aws_secretsmanager_secret.pangolin.arn,
             data.aws_secretsmanager_secret.infra.arn
           ],
