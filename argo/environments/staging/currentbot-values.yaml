@@ -2,20 +2,15 @@
 #
 # Prerequisites:
 #   1. StorageClass `ebs-sc-retain` deployed by argo/apps/staging/storage-class.yaml (sync-wave 0).
-#   2. Doppler syncing secrets into Kubernetes Secret `currentbot-secrets` in namespace `currentai-currentbot`
-#      (update `secrets.existingSecret` below if your Doppler Secret name differs).
-#   3. If ghcr.io/currentai-org/currentbot is private, sync a dockerconfigjson pull secret and list it
-#      under `imagePullSecrets`.
+#   2. External Secrets Operator syncing `stg/currentbot` from AWS Secrets Manager into `currentbot-secrets`
+#      in namespace `currentai-currentbot` (ensure the ESO IRSA role allows `stg/currentbot-*`).
+#   3. Image mirrored to private Amazon ECR (`513370128820.dkr.ecr.eu-west-3.amazonaws.com/currentbot`)
+#      by currentai-org/currentbot CI via OIDC; EKS Auto Mode nodes pull from ECR via IAM (no imagePullSecrets).
 
 image:
-  repository: ghcr.io/currentai-org/currentbot
-  tag: "sha-cc43103f2b35162c8c073553f543652bcb6e47fd"
-  # TODO: Pin immutable sha256 digest from GHCR / cosign verify before deploying.
+  repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/currentbot
+  tag: "latest"
   digest: ""
-
-# Uncomment if the GHCR package is private:
-# imagePullSecrets:
-#   - name: ghcr-pull-secret
 
 persistence:
   enabled: true
