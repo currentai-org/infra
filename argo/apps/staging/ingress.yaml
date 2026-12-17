@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: currentai-ingress
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
   annotations:
     argocd.argoproj.io/sync-wave: "3"
     notifications.argoproj.io/subscribe.on-health-degraded.slack: "#argo-alerts"

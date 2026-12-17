@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: currentai-pangolin
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
   annotations:
     notifications.argoproj.io/subscribe.on-health-degraded.slack: "#argo-alerts"
     notifications.argoproj.io/subscribe.on-sync-failed.slack: "#argo-alerts"
