@@ -1,0 +1,136 @@
+# Default values for charts/otari.
+# Environment-specific overrides live in argo/environments/{staging,production}/otari-values.yaml.
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 1
+
+image:
+  repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/otari-spike
+  tag: "latest"
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# Matches the container's non-root user (otari, uid 1000) and satisfies the "restricted" Pod Security Standard.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+terminationGracePeriodSeconds: 30
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClassName: "ebs-sc"
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+  mountPath: /data
+  annotations: {}
+
+secrets:
+  existingSecret: "otari-secrets"
+  optional: false
+  externalSecret:
+    enabled: false
+    refreshInterval: "1h"
+    secretStoreRef:
+      name: aws-secretsmanager
+      kind: ClusterSecretStore
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    remoteKey: ""
+
+# Non-secret environment variables rendered into the ConfigMap.
+# Null values are omitted so AWS Secrets Manager / Doppler can supply them instead.
+config:
+  OTARI_HOST: "0.0.0.0"
+  OTARI_PORT: "8000"
+  OTARI_AUTO_MIGRATE: "true"
+  OTARI_DEFAULT_DATABASE_URL: "sqlite:////data/otari.db"
+  OTARI_FORWARDED_ALLOW_IPS: "10.0.0.0/16"
+
+extraEnv: []
+
+probes:
+  startup:
+    enabled: true
+    path: /api/v1/health/liveness
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 30
+  liveness:
+    enabled: true
+    path: /api/v1/health/liveness
+    initialDelaySeconds: 10
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    path: /api/v1/health/readiness
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+networkPolicy:
+  enabled: true
+  # VPC CIDR for ALB ENIs reaching the pod on :8000.
+  ingressCidrs:
+    - "10.0.0.0/16"
+  dns:
+    enabled: true
+    # EKS Auto Mode runs CoreDNS on the node at 172.20.0.10, not as kube-system pods.
+    to:
+      - ipBlock:
+          cidr: 172.20.0.10/32
+  allowHttpsEgress: true
+  httpsEgressExcept:
+    - 169.254.0.0/16
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+  extraEgress: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

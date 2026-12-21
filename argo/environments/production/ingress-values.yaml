@@ -92,6 +92,20 @@ ingresses:
       port: 443
 
   - enabled: true
+    name: otari-ingress
+    namespace: currentai-otari
+    ingressClassName: alb-public
+    host: otari.{{ .Values.domain }}
+    annotations:
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
+      alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
+      alb.ingress.kubernetes.io/healthcheck-path: /api/v1/health/readiness
+    targetService:
+      name: otari
+      port: 80
+
+  - enabled: true
     name: argo-ingress
     namespace: argocd
     ingressClassName: alb-admin
