@@ -1,0 +1,51 @@
+# Production values overlay for charts/otari.
+#
+# Prerequisites:
+#   1. StorageClass `ebs-sc-retain` deployed by argo/apps/production/storage-class.yaml (sync-wave 0).
+#   2. External Secrets Operator syncing `prd/otari` from AWS Secrets Manager (eu-west-3) into
+#      `otari-secrets` in namespace `currentai-otari` (ensure the ESO IRSA role allows `prd/otari-*`).
+#   3. Image mirrored to private Amazon ECR (`513370128820.dkr.ecr.eu-west-3.amazonaws.com/otari-spike`)
+#      by currentai-org/otari-spike CI via OIDC; EKS Auto Mode nodes pull from ECR via IAM (no imagePullSecrets).
+#   4. Configure an AWS Backup / EBS DLM daily snapshot policy on the provisioned EBS volume for
+#      point-in-time recovery of /data (otari.db, otari-spike-policy.db).
+
+image:
+  repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/otari-spike
+  tag: "latest"
+  digest: ""
+  pullPolicy: Always
+
+persistence:
+  enabled: true
+  storageClassName: ebs-sc-retain
+  size: 10Gi
+
+secrets:
+  existingSecret: "otari-secrets"
+  externalSecret:
+    enabled: true
+    remoteKey: "prd/otari"
+
+config:
+  OTARI_HOST: "0.0.0.0"
+  OTARI_PORT: "8000"
+  OTARI_AUTO_MIGRATE: "true"
+  OTARI_PUBLIC_BASE_URL: "https://otari.currentai.cloud"
+  OTARI_FORWARDED_ALLOW_IPS: "10.1.0.0/16"
+  OTARI_DEFAULT_DATABASE_URL: "sqlite:////data/otari.db"
+  PYTHONPATH: "/app/extensions"
+  OTARI_BOOTSTRAP: "cai_overlay.bootstrap:register"
+  CAI_POLICY_DB_PATH: "/data/otari-spike-policy.db"
+
+networkPolicy:
+  enabled: true
+  # Production EKS VPC CIDR (ALB ENIs reaching otari:8000).
+  ingressCidrs:
+    - "10.1.0.0/16"
+  dns:
+    enabled: true
+    to:
+      - ipBlock:
+          cidr: 172.20.0.10/32
+  allowHttpsEgress: true
+  extraEgress: []
