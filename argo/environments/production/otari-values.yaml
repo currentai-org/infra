@@ -11,9 +11,9 @@
 
 image:
   repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/otari-spike
-  tag: "latest"
+  tag: "build-2"
   digest: ""
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
 
 persistence:
   enabled: true
