@@ -1,0 +1,53 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: currentai-otari
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    notifications.argoproj.io/subscribe.on-health-degraded.slack: "#cai-stg-infra-alerts"
+    notifications.argoproj.io/subscribe.on-sync-failed.slack: "#cai-stg-infra-alerts"
+    notifications.argoproj.io/subscribe.on-health-degraded.email: "sean+infra@currentai.org"
+    notifications.argoproj.io/subscribe.on-sync-failed.email: "sean+infra@currentai.org"
+    notifications.argoproj.io/subscribe.on-deployed.slack: "#cai-stg-infra-alerts"
+    notifications.argoproj.io/subscribe.on-deployed.email: "sean+infra@currentai.org"
+    notifications.argoproj.io/subscribe.on-created.slack: "#cai-stg-infra-alerts"
+    notifications.argoproj.io/subscribe.on-created.email: "sean+infra@currentai.org"
+    notifications.argoproj.io/subscribe.on-deleted.slack: "#cai-stg-infra-alerts"
+    notifications.argoproj.io/subscribe.on-deleted.email: "sean+infra@currentai.org"
+  # Without this, removing this file would leave Otari running.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: 'https://github.com/currentai-org/infra'
+    targetRevision: stg
+    path: charts/otari
+    helm:
+      releaseName: otari
+      valueFiles:
+        - values.yaml
+        - ../../argo/environments/staging/otari-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: currentai-otari
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # On a new cluster the secrets arrive after this app does. Without a retry a failed first sync stays failed.
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        # Otari runs non-root (uid 1000), read-only rootfs, all capabilities dropped.
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/warn: restricted
+        pod-security.kubernetes.io/audit: restricted

@@ -48,7 +48,7 @@ ingresses:
   # All four Pangolin entries reference the Pangolin ACM cert ARN in eu-north-1 rather than
   # `{{ .Values.certificateArn }}` because they cover pangolin.*, pangolin-api.*, tunnel.*, and
   # *.tunnel.* rather than the admin monitoring/Argo hosts.
-  - enabled: true
+  - enabled: false # parked, see argo/bootstrap/staging-bootstrap.yaml
     name: pangolin-dashboard-ingress
     namespace: currentai-pangolin
     ingressClassName: alb-admin
@@ -72,7 +72,7 @@ ingresses:
           name: pangolin
           port: 3002
 
-  - enabled: true
+  - enabled: false # parked, see argo/bootstrap/staging-bootstrap.yaml
     name: pangolin-api-ingress # Integration API -- this is PANGOLIN_API_URL, what Vercel calls
     namespace: currentai-pangolin
     ingressClassName: alb-public
@@ -86,7 +86,7 @@ ingresses:
       name: pangolin
       port: 3003
 
-  - enabled: true
+  - enabled: false # parked, see argo/bootstrap/staging-bootstrap.yaml
     name: pangolin-tunnel-apex-ingress # apex tunnel domain
     namespace: currentai-pangolin
     ingressClassName: alb-public
@@ -102,7 +102,7 @@ ingresses:
       name: pangolin-traefik
       port: 443
 
-  - enabled: true
+  - enabled: false # parked, see argo/bootstrap/staging-bootstrap.yaml
     name: pangolin-tunnel-ingress # per-device resources
     namespace: currentai-pangolin
     ingressClassName: alb-public
@@ -124,6 +124,20 @@ ingresses:
       port: 443
 
   - enabled: true
+    name: otari-ingress
+    namespace: currentai-otari
+    ingressClassName: alb-public
+    host: otari.{{ .Values.domain }}
+    annotations:
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
+      alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
+      alb.ingress.kubernetes.io/healthcheck-path: /api/v1/health/readiness
+    targetService:
+      name: otari
+      port: 80
+
+  - enabled: true
     name: argo-ingress
     namespace: argocd
     ingressClassName: alb-admin
@@ -136,7 +150,7 @@ ingresses:
       name: argocd-server
       port: 80
 
-  - enabled: true
+  - enabled: false # parked, see argo/bootstrap/staging-bootstrap.yaml
     name: grafana-ingress
     namespace: monitoring
     ingressClassName: alb-admin
@@ -150,7 +164,7 @@ ingresses:
       name: grafana
       port: 80
 
-  - enabled: true
+  - enabled: false # parked, see argo/bootstrap/staging-bootstrap.yaml
     name: prometheus-ingress
     namespace: monitoring
     ingressClassName: alb-admin
