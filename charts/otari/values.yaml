@@ -6,6 +6,10 @@ fullnameOverride: ""
 
 replicaCount: 1
 
+# Empty picks Recreate with a volume and RollingUpdate without one. Otari asks for the old version to stop before
+# the new one starts, because a new version changes the database as it starts, so set Recreate with Postgres too.
+strategyType: ""
+
 image:
   repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/otari-spike
   tag: "latest"
@@ -77,6 +81,36 @@ secrets:
     creationPolicy: Owner
     deletionPolicy: Retain
     remoteKey: ""
+
+# Postgres for Otari and for the policy releases of the CAI overlay. Off: both stay in SQLite files under /data.
+# On: an ExternalSecret builds OTARI_DATABASE_URL and CAI_POLICY_DATABASE_URL (same database; the overlay keeps to its
+# own schema, cai_overlay). Leave CAI_POLICY_DB_PATH unset then. Nothing is copied over from SQLite.
+database:
+  enabled: false
+  name: otari
+  user: otari
+  port: 5432
+  sslMode: require
+  refreshInterval: "1h"
+  secretStoreRef:
+    name: aws-secretsmanager
+    kind: ClusterSecretStore
+  # AWS Secrets Manager entries: Terraform's connection details (DB_HOST, DB_USER), and Otari's own password.
+  endpointKey: ""
+  passwordKey: ""
+  # A job that makes Otari's login and database before each sync, signed in as the server's admin. Safe to repeat.
+  setup:
+    enabled: false
+    adminPasswordKey: ""
+    image: docker.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    # Where the database server is, for the job's network rule.
+    databaseCidrs: []
+
+# A small fake provider (files/stand_in_model.py) that answers in the OpenAI format, for environments that must not
+# spend money. Only Otari's pod can reach it and it can reach nothing.
+standInModel:
+  enabled: false
+  port: 8080
 
 # Non-secret environment variables rendered into the ConfigMap.
 # Null values are omitted so AWS Secrets Manager / Doppler can supply them instead.

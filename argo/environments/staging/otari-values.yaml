@@ -1,0 +1,94 @@
+# Staging values overlay for charts/otari: Otari on Postgres, with a stand-in model. docs/otari-staging.md is the runbook.
+#
+# Prerequisites:
+#   1. terraform/environments/staging applied: Aurora, Otari's database password (terraform/environments/staging/otari.tf)
+#      and External Secrets' right to read the two secrets below.
+#   2. `stg/otari` in AWS Secrets Manager (eu-north-1), synced from Doppler, with staging's own OTARI_MASTER_KEY,
+#      OTARI_SECRET_KEY and OTARI_PROVIDER_ACCOUNT_PEPPER. Never production's, and no provider key.
+#   3. A certificate and DNS record for otari.stg.currentai.cloud (argo/environments/staging/ingress-values.yaml).
+
+image:
+  repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/otari-spike
+  tag: "build-18" # as argo/environments/production/otari-values.yaml. Before changing it, and before changing it back: docs/otari-staging.md
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Everything worth keeping is in Postgres, so there is no volume; /data is scratch space.
+persistence:
+  enabled: false
+strategyType: Recreate
+
+secrets:
+  existingSecret: "otari-secrets"
+  externalSecret:
+    enabled: true
+    remoteKey: "stg/otari"
+
+database:
+  enabled: true
+  endpointKey: staging/currentai/database/managed-secrets
+  passwordKey: staging/currentai/otari/database
+  setup:
+    enabled: true
+    adminPasswordKey: staging/currentai/database/password
+    databaseCidrs:
+      - "10.0.0.0/16"
+
+standInModel:
+  enabled: true
+
+config:
+  OTARI_HOST: "0.0.0.0"
+  OTARI_PORT: "8000"
+  OTARI_AUTO_MIGRATE: "true"
+  OTARI_PUBLIC_BASE_URL: "https://otari.stg.currentai.cloud"
+  OTARI_FORWARDED_ALLOW_IPS: "10.0.0.0/16"
+  OTARI_DEFAULT_DATABASE_URL: null # OTARI_DATABASE_URL comes from the database secret
+  PYTHONPATH: "/app/extensions"
+  OTARI_BOOTSTRAP: "cai_overlay.bootstrap:register"
+  # Uploaded files would land in /data and go with the pod. Turn on together with a bucket (files_backend: s3).
+  OTARI_FILES_API_ENABLED: "false"
+  # Otari would otherwise print a working key to its log at first start.
+  OTARI_BOOTSTRAP_API_KEY: "false"
+  # The stand-in is the only model staging starts with. Its price is made up: Otari refuses models without one, and
+  # this way budgets and spend can be tried for free. It is under `providers` with the import off because Otari
+  # ignores prices given here for `hosted_providers`.
+  OTARI_CONFIG_YAML: |
+    import_configured_providers: false
+    providers:
+      standin:
+        provider_type: openai
+        api_base: http://otari-stand-in-model:8080/v1
+        api_key: unused
+        models: [stand-in-small]
+    pricing:
+      standin:stand-in-small:
+        input_price_per_million: 1
+        output_price_per_million: 1
+
+networkPolicy:
+  enabled: true
+  # Staging EKS VPC CIDR (ALB ENIs reaching otari:8000).
+  ingressCidrs:
+    - "10.0.0.0/16"
+  dns:
+    enabled: true
+    to:
+      - ipBlock:
+          cidr: 172.20.0.10/32
+  # Off: no provider can be reached, so no key can spend, whoever adds one. Turn on only with a capped staging key.
+  allowHttpsEgress: false
+  extraEgress:
+    - to: # Aurora
+        - ipBlock:
+            cidr: 10.0.0.0/16
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: otari-stand-in-model
+      ports:
+        - protocol: TCP
+          port: 8080

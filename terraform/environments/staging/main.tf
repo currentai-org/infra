@@ -58,6 +58,8 @@ module "redis" {
 
 module "secrets_iam" {
   source = "../../modules/secrets-iam"
+  # stg/otari comes from Doppler; the other is made in otari.tf.
+  additional_secret_names = ["stg/otari", local.otari_database_secret_name]
 
   env                       = var.env
   org                       = var.org

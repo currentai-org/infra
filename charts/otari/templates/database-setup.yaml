@@ -1,0 +1,146 @@
+{{- if and .Values.database.enabled .Values.database.setup.enabled }}
+{{- $db := .Values.database }}
+{{- $name := printf "%s-database-setup" (include "otari.fullname" .) }}
+{{- $labels := include "otari.helperSelectorLabels" (dict "root" . "component" "database-setup") }}
+# The server's admin login. Only the set-up job reads it, never Otari's pod.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: {{ $db.refreshInterval | quote }}
+  secretStoreRef:
+    {{- toYaml $db.secretStoreRef | nindent 4 }}
+  target:
+    name: {{ $name }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: PGHOST
+      remoteRef:
+        key: {{ $db.endpointKey | quote }}
+        property: DB_HOST
+    - secretKey: PGUSER
+      remoteRef:
+        key: {{ $db.endpointKey | quote }}
+        property: DB_USER
+    - secretKey: PGPASSWORD
+      remoteRef:
+        key: {{ required "database.setup.adminPasswordKey is required" $db.setup.adminPasswordKey | quote }}
+        property: password
+    - secretKey: OTARI_DB_PASSWORD
+      remoteRef:
+        key: {{ $db.passwordKey | quote }}
+        property: password
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+data:
+  database_setup.sh: |
+    {{- .Files.Get "files/database_setup.sh" | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  podSelector:
+    matchLabels:
+      {{- $labels | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        {{- toYaml .Values.networkPolicy.dns.to | nindent 8 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        {{- range required "database.setup.databaseCidrs is required" $db.setup.databaseCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $db.port }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  backoffLimit: 5
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- $labels | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres, in the alpine image
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: database-setup
+          image: {{ $db.setup.image | quote }}
+          command: ["sh", "/setup/database_setup.sh"]
+          env:
+            - name: PGDATABASE
+              value: postgres
+            - name: PGPORT
+              value: {{ $db.port | quote }}
+            - name: PGSSLMODE
+              value: {{ $db.sslMode | quote }}
+            - name: PGCONNECT_TIMEOUT
+              value: "10"
+            - name: OTARI_DB_NAME
+              value: {{ $db.name | quote }}
+            - name: OTARI_DB_USER
+              value: {{ $db.user | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ $name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: setup
+              mountPath: /setup
+              readOnly: true
+      volumes:
+        - name: setup
+          configMap:
+            name: {{ $name }}
+{{- end }}

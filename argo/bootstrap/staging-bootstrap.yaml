@@ -11,6 +11,12 @@ spec:
     repoURL: 'https://github.com/currentai-org/infra'
     targetRevision: stg
     path: argo/apps/staging
+    # Staging was torn down on 2026-12-11 and comes back with only what Otari needs. The other apps are parked, not
+    # deleted: to bring one back, add its file here and set its entries in argo/environments/staging/ingress-values.yaml
+    # to enabled. currentbot would answer in Slack beside the production one, and needs `stg/currentbot` added to
+    # additional_secret_names in terraform/environments/staging/main.tf.
+    directory:
+      include: '{storage-class,monitoring-resources,ingress,otari}.yaml'
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

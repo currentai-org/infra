@@ -87,3 +87,27 @@ PersistentVolumeClaim name.
 {{- printf "%s-data" (include "otari.fullname" .) -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+Secret holding the two Postgres connection strings.
+*/}}
+{{- define "otari.databaseSecretName" -}}
+{{- printf "%s-database" (include "otari.fullname" .) -}}
+{{- end }}
+
+{{/*
+Name of the stand-in model's resources.
+*/}}
+{{- define "otari.standInName" -}}
+{{- printf "%s-stand-in-model" (include "otari.fullname" .) -}}
+{{- end }}
+
+{{/*
+Labels for the helper pods (database set-up, stand-in model). The name differs from
+otari.selectorLabels on purpose: Otari's Service and NetworkPolicy must never pick these pods.
+Call with (dict "root" $ "component" "<name>").
+*/}}
+{{- define "otari.helperSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "otari.name" .root }}-{{ .component }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+{{- end }}
