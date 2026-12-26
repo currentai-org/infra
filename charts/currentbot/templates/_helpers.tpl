@@ -87,3 +87,18 @@ PersistentVolumeClaim name.
 {{- printf "%s-data" (include "currentbot.fullname" .) -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+0 keeps the bot off, 1 runs it. More than one would connect to Slack twice, and Slack splits messages between connections.
+Running it needs an image digest: a tag can move.
+*/}}
+{{- define "currentbot.replicas" -}}
+{{- $n := int .Values.replicaCount -}}
+{{- if not (has $n (list 0 1)) -}}
+{{- fail "currentbot: replicaCount must be 0 or 1" -}}
+{{- end -}}
+{{- if and (eq $n 1) (not (regexMatch "^sha256:[0-9a-f]{64}$" (.Values.image.digest | default ""))) -}}
+{{- fail "currentbot: replicaCount 1 needs image.digest (sha256:...)" -}}
+{{- end -}}
+{{- $n -}}
+{{- end -}}
