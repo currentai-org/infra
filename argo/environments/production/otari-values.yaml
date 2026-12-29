@@ -31,6 +31,12 @@ config:
   OTARI_PORT: "8000"
   OTARI_AUTO_MIGRATE: "true"
   OTARI_PUBLIC_BASE_URL: "https://otari.currentai.cloud"
+  OTARI_MAIL_TRANSPORT: "smtp"
+  OTARI_SMTP_HOST: "email-smtp.eu-west-3.amazonaws.com"
+  OTARI_SMTP_PORT: "587"
+  OTARI_SMTP_TLS: "true"
+  OTARI_MAIL_FROM_EMAIL: "otari@currentai.org"
+  OTARI_MAIL_FROM_NAME: "Current AI Otari"
   OTARI_FORWARDED_ALLOW_IPS: "10.1.0.0/16"
   OTARI_DEFAULT_DATABASE_URL: "sqlite:////data/otari.db"
   PYTHONPATH: "/app/extensions"
@@ -48,4 +54,16 @@ networkPolicy:
       - ipBlock:
           cidr: 172.20.0.10/32
   allowHttpsEgress: true
-  extraEgress: []
+  extraEgress:
+    # Outbound STARTTLS SMTP to AWS SES (eu-west-3) on TCP 587; block private and link-local CIDRs.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.0.0/16
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 587
