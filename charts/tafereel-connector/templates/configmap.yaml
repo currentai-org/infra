@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tafereel-connector.fullname" . }}-config
+  labels:
+    {{- include "tafereel-connector.labels" . | nindent 4 }}
+data:
+  {{- $list := list }}
+  {{- range required "workspaces: name at least one" .Values.workspaces }}
+  {{- $list = append $list (dict "name" .name "clone" .clone "roots" (printf "/etc/tafereel/roots-%s" .name)) }}
+  roots-{{ .name }}: |
+    {{- required (printf "workspaces: %s has no roots" .name) .roots | trim | nindent 4 }}
+  {{- end }}
+  workspaces.json: {{ $list | toJson | quote }}

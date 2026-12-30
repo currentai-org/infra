@@ -1,0 +1,6 @@
+apiVersion: v2
+name: tafereel-connector
+description: One copy of the tafereel connector, which lets hosted chats and coding sessions work in a task list after a GitHub sign-in
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
