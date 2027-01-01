@@ -1,0 +1,121 @@
+# Default values for charts/tafereel-connector.
+# Environment-specific overrides live in argo/environments/{staging,production}/tafereel-connector-values.yaml.
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/tafereel-connector
+  # No image has this tag: it lets the chart render with its defaults alone, as the Helm check does. The environment's values
+  # clear it and pin a digest ("sha256:...").
+  tag: "not-pinned"
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The public address people add as a connector, without a path. It is part of every sign-in: changing it ends them all,
+# and the GitHub sign-in app's callback has to be <issuer>/github/callback.
+issuer: https://tafereel.example.com
+
+# The public keys of the people who may grant others access, one to a line, each after a word of your choice. The connector
+# reads only the key, so the word needn't name anybody. Nothing here is secret, and no deployment works with this example.
+roots: |
+  owner ssh-ed25519 AAAA
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  # The connector never calls the Kubernetes API.
+  automountServiceAccountToken: false
+
+podAnnotations: {}
+podLabels: {}
+
+# The image's own user. Fits the "restricted" Pod Security Standard.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+terminationGracePeriodSeconds: 30
+
+nodeSelector:
+  kubernetes.io/arch: amd64
+tolerations: []
+affinity: {}
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+tmpfsSizeLimit: 64Mi
+
+# Sign-ins, one signing key per person, and the working copy of each task list. BACK UP /data/state/keys: whatever a person
+# wrote through the connector is signed with their key there, and once a new key is granted in its place the old writing is
+# no longer shown to anyone, tasks they filed included. With the keys put back, people only sign in again. Writes not yet
+# pushed to GitHub are lost with the disk.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClassName: ebs-sc-retain
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+  annotations:
+    argocd.argoproj.io/sync-options: "Prune=false,Delete=false"
+    helm.sh/resource-policy: keep
+
+# A Kubernetes Secret with five values: GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (the GitHub sign-in app), GITHUB_APP_ID
+# and GITHUB_APP_PRIVATE_KEY (the app that reads and writes the task list's repository, contents only), and TASKS_REPOSITORY
+# (that repository's https address).
+secrets:
+  existingSecret: tafereel-connector-secrets
+  externalSecret:
+    enabled: true
+    remoteKey: "prd/tafereel-connector"
+    refreshInterval: "1h"
+    creationPolicy: "Owner"
+    deletionPolicy: "Retain"
+    secretStoreRef:
+      name: "aws-secretsmanager"
+      kind: "ClusterSecretStore"
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# In from the load balancer, out to DNS and public HTTPS (GitHub, and the page by which a chat app describes itself).
+networkPolicy:
+  enabled: true
+  # The VPC's range, where the load balancer's addresses are.
+  ingressCidrs:
+    - "10.0.0.0/16"
+  dns:
+    enabled: true
+    # EKS Auto Mode runs CoreDNS on the node at 172.20.0.10, not as kube-system pods.
+    to:
+      - ipBlock:
+          cidr: 172.20.0.10/32
+  allowHttpsEgress: true
+  httpsEgressExcept:
+    - 169.254.0.0/16
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+  extraEgress: []

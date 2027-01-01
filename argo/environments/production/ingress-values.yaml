@@ -106,6 +106,20 @@ ingresses:
       port: 80
 
   - enabled: true
+    name: tafereel-connector-ingress
+    namespace: currentai-tafereel-connector
+    ingressClassName: alb-public
+    host: tafereel.{{ .Values.domain }}
+    annotations:
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
+      alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
+      alb.ingress.kubernetes.io/healthcheck-path: /.well-known/oauth-authorization-server
+    targetService:
+      name: tafereel-connector
+      port: 8080
+
+  - enabled: true
     name: argo-ingress
     namespace: argocd
     ingressClassName: alb-admin
