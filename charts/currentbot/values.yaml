@@ -1,6 +1,9 @@
 # Default values for charts/currentbot.
 # Environment-specific overrides live in argo/environments/{staging,production}/currentbot-values.yaml.
 
+# 0 keeps the bot off, 1 runs it; nothing else renders. An environment turns it on in its own values file.
+replicaCount: 0
+
 nameOverride: ""
 fullnameOverride: ""
 
@@ -114,8 +117,8 @@ config:
   SLACK_ALLOW_BOTS: "mentions"
   SLACK_HOME_CHANNEL: null
   SLACK_ALLOW_ALL_USERS: null
-  CURRENTBOT_GUARD_TEAMS: "IWS"
-  CURRENTBOT_GUARD_ORG: "iws26"
+  CURRENTBOT_GUARD_TEAMS: null
+  CURRENTBOT_GUARD_ORG: null
   CURRENTBOT_OWNERS_ISSUE: null
   CURRENTBOT_DECIDER_SLACK_ID: null
   MISTRAL_CHAT_BASE_URL: null

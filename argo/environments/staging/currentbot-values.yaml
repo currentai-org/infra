@@ -7,10 +7,14 @@
 #   3. Image mirrored to private Amazon ECR (`513370128820.dkr.ecr.eu-west-3.amazonaws.com/currentbot`)
 #      by currentai-org/currentbot CI via OIDC; EKS Auto Mode nodes pull from ECR via IAM (no imagePullSecrets).
 
+# Off. Turn it on only when no other host runs this bot: Slack splits messages between two connections.
+replicaCount: 0
+
 image:
   repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/currentbot
-  tag: "latest"
-  digest: ""
+  # The release to run, by digest. Change it only to one that passed the replay gate in currentai-org/currentbot.
+  tag: ""
+  digest: "sha256:ef3776c6149b45509d643c10179888bd329dd6bfb8624101f94871f244f763df"
 
 persistence:
   enabled: true
@@ -28,8 +32,7 @@ secrets:
 # (or leave them unset). Set them here if you want GitOps-managed non-secret config instead.
 config:
   SLACK_ALLOW_BOTS: "mentions"
-  CURRENTBOT_GUARD_TEAMS: "IWS"
-  CURRENTBOT_GUARD_ORG: "iws26"
+  # CURRENTBOT_GUARD_TEAMS and CURRENTBOT_GUARD_ORG come from Doppler.
   CURRENTBOT_MODEL: "mistralai/mistral-large-2610"
   # SLACK_WORKSPACE_URL: "https://<workspace>.slack.com"
   # SLACK_ALLOWED_CHANNELS: "C00000000"
