@@ -1,6 +1,8 @@
-# A daily snapshot, kept 7 days, of the volume tagged tafereel-connector-backup = daily: the tracker connector's /data. The
-# volume is tagged by hand once it exists, because tagging from a storage class would need a wider cluster role. Until then
-# this policy matches nothing.
+# A daily snapshot, kept 7 days, of the tracker connector's /data volume. EKS Auto Mode automatically tags dynamically
+# provisioned PVC volumes with kubernetes.io/created-for/pvc/namespace = currentai-tafereel-connector, so backups activate
+# automatically on first deploy without manual tagging or widening the EKS cluster role. The explicit
+# tafereel-connector-backup = daily tag is also matched (DLM target_tags uses OR logic) so manually restored volumes are
+# covered as well.
 #
 # The volume holds each person's signing key, so a snapshot is secret material. Without one, a lost disk hides everything
 # that was written through the connector.
@@ -13,8 +15,10 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  tafereel_connector_backup_tag = "tafereel-connector-backup"
-  tafereel_connector_volumes    = "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:volume/*"
+  tafereel_connector_backup_tag        = "tafereel-connector-backup"
+  tafereel_connector_pvc_namespace_tag = "kubernetes.io/created-for/pvc/namespace"
+  tafereel_connector_pvc_namespace     = "currentai-tafereel-connector"
+  tafereel_connector_volumes           = "arn:aws:ec2:${var.region}:${data.aws_caller_identity.current.account_id}:volume/*"
   # Snapshot ARNs carry no account id.
   tafereel_connector_snapshots = "arn:aws:ec2:${var.region}::snapshot/*"
 }
@@ -46,6 +50,18 @@ resource "aws_iam_role_policy" "tafereel_connector_backup" {
         Action    = "ec2:CreateSnapshot"
         Resource  = local.tafereel_connector_volumes
         Condition = { StringEquals = { "aws:ResourceTag/${local.tafereel_connector_backup_tag}" = "daily" } }
+      },
+      {
+        Sid      = "SnapshotPvcVolumes"
+        Effect   = "Allow"
+        Action   = "ec2:CreateSnapshot"
+        Resource = local.tafereel_connector_volumes
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/eks:eks-cluster-name"                          = module.eks.cluster_name
+            "aws:ResourceTag/${local.tafereel_connector_pvc_namespace_tag}" = local.tafereel_connector_pvc_namespace
+          }
+        }
       },
       {
         # CreateSnapshot needs the new snapshot as well, which has no tag yet. The statement above limits the volume.
@@ -81,7 +97,10 @@ resource "aws_dlm_lifecycle_policy" "tafereel_connector" {
 
   policy_details {
     resource_types = ["VOLUME"]
-    target_tags    = { (local.tafereel_connector_backup_tag) = "daily" }
+    target_tags = {
+      (local.tafereel_connector_backup_tag)        = "daily"
+      (local.tafereel_connector_pvc_namespace_tag) = local.tafereel_connector_pvc_namespace
+    }
 
     schedule {
       name      = "daily"
