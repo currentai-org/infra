@@ -5,24 +5,22 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ""
-  tag: ""
-  # Pin a digest ("sha256:...") in the environment's values.
+  repository: 513370128820.dkr.ecr.eu-west-3.amazonaws.com/tafereel-connector
+  # No image has this tag: it lets the chart render with its defaults alone, as the Helm check does. The environment's values
+  # clear it and pin a digest ("sha256:...").
+  tag: "not-pinned"
   digest: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
 # The public address people add as a connector, without a path. It is part of every sign-in: changing it ends them all,
 # and the GitHub sign-in app's callback has to be <issuer>/github/callback.
-issuer: ""
+issuer: https://tafereel.example.com
 
-# The task lists served, and for each the public keys of the people who may grant others access ("<person> ssh-ed25519 ...",
-# as `tafereel` pins them). Public keys and addresses only: nothing here is secret.
-workspaces: []
-#  - name: work
-#    clone: https://github.com/your-org/your-workspace.git
-#    roots: |
-#      somebody ssh-ed25519 AAAA...
+# The public keys of the people who may grant others access, one to a line, each after a word of your choice. The connector
+# reads only the key, so the word needn't name anybody. Nothing here is secret, and no deployment works with this example.
+roots: |
+  owner ssh-ed25519 AAAA
 
 serviceAccount:
   create: true
@@ -83,8 +81,9 @@ persistence:
     argocd.argoproj.io/sync-options: "Prune=false,Delete=false"
     helm.sh/resource-policy: keep
 
-# A Kubernetes Secret with GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (the GitHub sign-in app), and GITHUB_APP_ID and
-# GITHUB_APP_PRIVATE_KEY (the app that reads and writes the task lists' repositories, contents only).
+# A Kubernetes Secret with five values: GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (the GitHub sign-in app), GITHUB_APP_ID
+# and GITHUB_APP_PRIVATE_KEY (the app that reads and writes the task list's repository, contents only), and TASKS_REPOSITORY
+# (that repository's https address).
 secrets:
   existingSecret: tafereel-connector-secrets
   externalSecret:

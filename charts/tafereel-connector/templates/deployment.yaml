@@ -47,10 +47,12 @@ spec:
           args:
             - -issuer
             - {{ required "issuer is required" .Values.issuer | quote }}
-            - -workspaces
-            - /etc/tafereel/workspaces.json
+            - -clone
+            - $(TASKS_REPOSITORY)
+            - -roots
+            - /etc/tafereel/roots
           env:
-            {{- range list "GITHUB_CLIENT_ID" "GITHUB_CLIENT_SECRET" "GITHUB_APP_ID" }}
+            {{- range list "GITHUB_CLIENT_ID" "GITHUB_CLIENT_SECRET" "GITHUB_APP_ID" "TASKS_REPOSITORY" }}
             - name: {{ . }}
               valueFrom:
                 secretKeyRef:

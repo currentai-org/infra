@@ -1,0 +1,25 @@
+# Production values overlay for charts/tafereel-connector.
+#
+# Argo CD deploys this as soon as it is on main. Before that:
+#   1. Terraform is applied (the registry, the role that pushes to it, the right to read the secret, the backup).
+#   2. AWS Secrets Manager (eu-west-3) holds `prd/tafereel-connector` with GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET,
+#      GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and TASKS_REPOSITORY.
+#   3. tafereel.currentai.cloud points at the public load balancer (see argo/environments/production/ingress-values.yaml).
+#   4. image.digest and roots are filled in below. The chart refuses to render without them.
+# After the first start: tag the volume `tafereel-connector-backup = daily` once, so that it is backed up
+# (terraform/environments/production/tafereel-connector-backup.tf).
+
+image:
+  # Private Amazon ECR, pulled by the nodes' own role (no imagePullSecrets). Pinned by digest only.
+  tag: ""
+  digest: ""
+
+issuer: https://tafereel.currentai.cloud
+
+# Public keys: "owner ssh-ed25519 AAAA...", with no comment after the key.
+roots: ""
+
+networkPolicy:
+  # Production EKS VPC CIDR (the load balancer's addresses).
+  ingressCidrs:
+    - "10.1.0.0/16"
