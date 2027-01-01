@@ -70,6 +70,8 @@ module "secrets_iam" {
   redis_port           = coalesce(module.redis.serverless_port, 6379)
   pangolin_secret_name = "/prd/pangolin"
   infra_secret_name    = "prd/cai-infra"
+
+  additional_secret_names = ["prd/tafereel-connector"]
 }
 
 module "addons" {
