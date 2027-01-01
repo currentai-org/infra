@@ -12,8 +12,24 @@ spec:
   policyTypes:
     - Ingress
     - Egress
-  # Slack Socket Mode uses outbound WSS only; Currentbot exposes no inbound ports.
+  # Slack Socket Mode uses outbound WSS only. The one way in is the door for the staff app, where it is on.
+  {{- if .Values.door.enabled }}
+  {{- /* An empty list would let every address in. */}}
+  {{- if not .Values.door.ingressCidrs }}
+  {{- fail "currentbot: door.enabled=true requires door.ingressCidrs" }}
+  {{- end }}
+  ingress:
+    - from:
+        {{- range .Values.door.ingressCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 8099
+  {{- else }}
   ingress: []
+  {{- end }}
   egress:
     {{- if .Values.networkPolicy.dns.enabled }}
     - to:

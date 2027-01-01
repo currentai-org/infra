@@ -90,7 +90,9 @@ persistence:
 # secret env vars from hermes/settings.txt:
 #   SLACK_BOT_TOKEN, SLACK_APP_TOKEN, LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET (or LINEAR_API_TOKEN),
 #   MISTRAL_CHAT_API_KEY, NOTION_API_TOKEN, GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID,
-#   GITHUB_APP_PRIVATE_KEY, OSO_API_KEY, and optionally TAFEREEL_KEY + TAFEREEL_DEPLOY_KEY.
+#   GITHUB_APP_PRIVATE_KEY, OSO_API_KEY, and optionally TAFEREEL_KEY + TAFEREEL_DEPLOY_KEY,
+#   CURRENTBOT_ROUTE_APP_ID + _INSTALLATION_ID + _PRIVATE_KEY (the app that starts the coding agent), and
+#   AXIOM_QUERY_TOKEN + AXIOM_ORG_ID.
 # Mounted after the ConfigMap in envFrom so secret values can also supply or override any config key.
 secrets:
   existingSecret: "currentbot-secrets"
@@ -126,6 +128,28 @@ config:
   CURRENTBOT_NOTION_TASK_BOARD: null
   CURRENTBOT_MEMORY_DB: null
   CURRENTBOT_MEMORY_CHANNELS: null
+  # Who counts as staff. Set it before the bot is switched on.
+  CURRENTBOT_STAFF: null
+  # The door for the staff app. It opens only when ISSUER and PEOPLE are both set (and `door.enabled` below).
+  CURRENTBOT_DOOR_ISSUER: null
+  CURRENTBOT_DOOR_PEOPLE: null
+  CURRENTBOT_DOOR_HAND_OVER: null
+  CURRENTBOT_DOOR_KEYS_URL: null
+  # Each of these parts of the bot is off while its setting is unset.
+  CURRENTBOT_OFFERS: null
+  CURRENTBOT_ALERT_CHANNELS: null
+  CURRENTBOT_ALERT_DEPLOYS: null
+  CURRENTBOT_ALERT_EXPLAIN: null
+  CURRENTBOT_BRIEF_RECIPIENT: null
+  CURRENTBOT_BRIEF_SWEEP_REPO: null
+  CURRENTBOT_ROUTE_REPOS: null
+  CURRENTBOT_ROUTE_LIVE: null
+  CURRENTBOT_BACKUP_MODEL: null
+  CURRENTBOT_GITHUB_LOGINS: null
+  CURRENTBOT_LANES_DB: null
+  CURRENTBOT_TEAM_MAP: null
+  TAFEREEL_AGENT: null
+  TAFEREEL_ROOTS: null
 
 # Additional explicit env entries (Kubernetes EnvVar list) if needed.
 extraEnv: []
@@ -142,6 +166,13 @@ probes:
     periodSeconds: 60
     timeoutSeconds: 20
     failureThreshold: 3
+
+# The door for the staff app: one MCP tool on port 8099, for people with a valid staff sign-in. Off, nothing can reach
+# the bot. On, it gets a Service, and the network policy lets these addresses in on that port alone.
+door:
+  enabled: false
+  # The cluster's own addresses, where the load balancer's come from.
+  ingressCidrs: []
 
 # Default-deny ingress (Slack Socket Mode is outbound-only) + allowlisted egress.
 networkPolicy:
