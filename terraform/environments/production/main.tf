@@ -71,7 +71,10 @@ module "secrets_iam" {
   pangolin_secret_name = "/prd/pangolin"
   infra_secret_name    = "prd/cai-infra"
 
-  additional_secret_names = ["prd/tafereel-connector"]
+  additional_secret_names = [
+    "prd/tafereel-connector",
+    "prd/currentbot",
+  ]
 }
 
 module "addons" {
