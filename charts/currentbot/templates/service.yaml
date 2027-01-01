@@ -1,0 +1,17 @@
+{{- if .Values.door.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "currentbot.fullname" . }}
+  labels:
+    {{- include "currentbot.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "currentbot.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: door
+      port: 80
+      targetPort: 8099
+      protocol: TCP
+{{- end }}
