@@ -12,12 +12,13 @@
 image:
   # Private Amazon ECR, pulled by the nodes' own role (no imagePullSecrets). Pinned by digest only.
   tag: ""
-  digest: ""
+  digest: "sha256:26a47633dadbb8935c5b0bfcefbac385891ccac3c67ff641e2e100ebf41515c7"
 
 issuer: https://tafereel.currentai.cloud
 
 # Public keys: "owner ssh-ed25519 AAAA...", with no comment after the key.
-roots: ""
+roots: |
+  owner ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFOrVZ5bV4/L4q558kbbOHb53xP9C44vRTHlBsdjlrKl
 
 networkPolicy:
   # Production EKS VPC CIDR (the load balancer's addresses).
