@@ -128,6 +128,9 @@ ingresses:
       alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
       alb.ingress.kubernetes.io/ssl-redirect: "443"
       alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
+      # Lock down via ALB listener rule source-ip condition (per-host on shared alb-admin ALB
+      # so pangolin.currentai.cloud stays reachable while the ALB remains in AWS).
+      alb.ingress.kubernetes.io/conditions.argocd-server: '[{"field":"source-ip","sourceIpConfig":{"values":["127.0.0.1/32"]}}]'
     targetService:
       name: argocd-server
       port: 80
@@ -142,6 +145,7 @@ ingresses:
       alb.ingress.kubernetes.io/ssl-redirect: "443"
       alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
       alb.ingress.kubernetes.io/healthcheck-path: /api/health
+      alb.ingress.kubernetes.io/conditions.grafana: '[{"field":"source-ip","sourceIpConfig":{"values":["127.0.0.1/32"]}}]'
     targetService:
       name: grafana
       port: 80
@@ -157,6 +161,7 @@ ingresses:
       alb.ingress.kubernetes.io/certificate-arn: "{{ .Values.certificateArn }}"
       alb.ingress.kubernetes.io/healthcheck-path: /-/healthy
       alb.ingress.kubernetes.io/success-codes: "200,401"
+      alb.ingress.kubernetes.io/conditions.prometheus-server: '[{"field":"source-ip","sourceIpConfig":{"values":["127.0.0.1/32"]}}]'
     targetService:
       name: prometheus-server
       port: 80
