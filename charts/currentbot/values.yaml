@@ -156,7 +156,7 @@ networkPolicy:
   # Block AWS IMDS and RFC1918 cluster/VPC ranges from generic public HTTPS egress.
   # If MISTRAL_CHAT_BASE_URL targets an internal/VPC endpoint, allow it via extraEgress below.
   httpsEgressExcept:
-    - 169.254.169.254/32
+    - 169.254.0.0/16
     - 10.0.0.0/8
     - 172.16.0.0/12
     - 192.168.0.0/16

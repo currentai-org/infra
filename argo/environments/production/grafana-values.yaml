@@ -1,4 +1,8 @@
 # Production overrides for standalone Grafana community chart
+# Scope dashboard sidecar RBAC to the monitoring namespace (removes cluster-wide Secret read access).
+rbac:
+  namespaced: true
+
 admin:
   existingSecret: grafana-admin-credentials
   userKey: admin-user
@@ -59,3 +63,5 @@ sidecar:
     enabled: true
     label: grafana_dashboard
     labelValue: "1"
+    searchNamespace: monitoring
+    resource: configmap

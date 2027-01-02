@@ -132,38 +132,89 @@ traefik:
 
 # EKS Auto Mode runs CoreDNS on the node (172.20.0.10), not as kube-system pods, so dns.to must
 # allow 172.20.0.10/32 explicitly; Traefik's containerPort is 8443 (Service 443 -> targetPort 8443).
+# - Ingress for ALB (:3000/:3002/:3003/:8443) and NLB healthchecks (:3004) is scoped to the public
+#   subnets (10.1.0.0/20, 10.1.16.0/20) so pods in private subnets cannot reach Pangolin or Gerbil.
+# - Public HTTPS (:443) and WireGuard UDP egress explicitly exclude RFC1918 + link-local ranges so
+#   the pod cannot reach the Kubernetes API (172.20.0.1 / private ENIs), IMDS, or other pods.
 networkPolicy:
-  allowExternalEgressHttps: true
+  allowExternalEgressHttps: false
   dns:
     to:
       - ipBlock:
           cidr: 172.20.0.10/32
   database:
     externalCIDRs:
-      - "10.1.0.0/16"
+      - "10.1.128.0/20"
+      - "10.1.144.0/20"
   pangolin:
+    ingress:
+      dashboard:
+        from:
+          - ipBlock:
+              cidr: 10.1.0.0/20
+          - ipBlock:
+              cidr: 10.1.16.0/20
     externalIngress:
-      next: true
-      integration: true
+      next: false
+      integration: false
     extraIngress:
       - from:
           - namespaceSelector:
               matchLabels:
                 kubernetes.io/metadata.name: monitoring
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: prometheus
+                app.kubernetes.io/component: server
         ports:
           - protocol: TCP
             port: 8085
       - from:
           - ipBlock:
-              cidr: 10.1.0.0/16
+              cidr: 10.1.0.0/20
+          - ipBlock:
+              cidr: 10.1.16.0/20
         ports:
           - protocol: TCP
+            port: 3002
+          - protocol: TCP
+            port: 3003
+          - protocol: TCP
             port: 8443
+    extraEgress:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 169.254.0.0/16
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
+          - protocol: TCP
+            port: 443
   gerbil:
+    allowWireguardUdpEgress: false
     extraIngress:
       - from:
           - ipBlock:
-              cidr: 10.1.0.0/16
+              cidr: 10.1.0.0/20
+          - ipBlock:
+              cidr: 10.1.16.0/20
         ports:
           - protocol: TCP
             port: 3004
+    extraEgress:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 169.254.0.0/16
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
+          - protocol: UDP
+            port: 51820
+          - protocol: UDP
+            port: 21820

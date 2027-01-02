@@ -1,6 +1,11 @@
 resource "kubernetes_namespace_v1" "argocd" {
   metadata {
     name = "argocd"
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
+      "pod-security.kubernetes.io/audit"   = "restricted"
+    }
   }
 }
 
@@ -43,7 +48,18 @@ resource "helm_release" "argocd" {
 
   values = [
     yamlencode({
+      redis = {
+        automountServiceAccountToken = false
+        serviceAccount = {
+          create                       = true
+          automountServiceAccountToken = false
+        }
+      }
       repoServer = {
+        automountServiceAccountToken = false
+        serviceAccount = {
+          automountServiceAccountToken = false
+        }
         resources = {
           requests = {
             cpu    = "100m"
@@ -199,6 +215,11 @@ resource "helm_release" "argocd" {
 resource "kubernetes_namespace_v1" "external_secrets" {
   metadata {
     name = "external-secrets"
+    labels = {
+      "pod-security.kubernetes.io/enforce" = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
+      "pod-security.kubernetes.io/audit"   = "restricted"
+    }
   }
 }
 

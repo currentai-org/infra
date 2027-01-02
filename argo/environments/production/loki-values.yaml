@@ -5,6 +5,7 @@ compactor:
   working_directory: /var/loki/compactor
 loki:
   auth_enabled: false
+  automountServiceAccountToken: false
   commonConfig:
     replication_factor: 1
   limits_config:
@@ -40,3 +41,15 @@ read:
   replicas: 0
 backend:
   replicas: 0
+
+# Loki uses local filesystem storage and no Loki rule ConfigMaps; disable the rules sidecar and
+# Kubernetes API token mounts (eliminates cluster-wide Secret read access).
+serviceAccount:
+  automountServiceAccountToken: false
+
+lokiCanary:
+  automountServiceAccountToken: false
+
+sidecar:
+  rules:
+    enabled: false

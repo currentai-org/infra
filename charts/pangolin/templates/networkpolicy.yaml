@@ -70,7 +70,10 @@
 {{- $databaseExtraEgress := $npDatabase.extraEgress | default list -}}
 
 {{- $npGerbil := $root.Values.networkPolicy.gerbil | default dict -}}
-{{- $allowGerbilWireguardUdpEgress := (default true $npGerbil.allowWireguardUdpEgress) -}}
+{{- $allowGerbilWireguardUdpEgress := true -}}
+{{- if hasKey $npGerbil "allowWireguardUdpEgress" -}}
+{{- $allowGerbilWireguardUdpEgress = $npGerbil.allowWireguardUdpEgress -}}
+{{- end -}}
 {{- $gerbilWireguardUdpCidrs := $npGerbil.wireguardUdpCIDRs | default (list "0.0.0.0/0") -}}
 {{- $gerbilExtraIngress := $npGerbil.extraIngress | default list -}}
 {{- $gerbilExtraEgress := $npGerbil.extraEgress | default list -}}

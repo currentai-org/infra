@@ -1,0 +1,13 @@
+# Production values overlay for charts/cluster-security.
+# Matches terraform/environments/production/terraform.tfvars (VPC 10.1.0.0/16, Service CIDR 172.20.0.0/16).
+
+coreDnsCidr: "172.20.0.10/32"
+kubernetesApiCidr: "172.20.0.1/32"
+
+publicSubnetCidrs:
+  - "10.1.0.0/20"
+  - "10.1.16.0/20"
+
+privateSubnetCidrs:
+  - "10.1.128.0/20"
+  - "10.1.144.0/20"
