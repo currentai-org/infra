@@ -1,0 +1,66 @@
+# Default values for charts/cluster-security.
+# Environment-specific overlays live in argo/environments/{staging,production}/cluster-security-values.yaml.
+#
+# EKS Auto Mode enforces Kubernetes NetworkPolicy and networking.k8s.aws/v1alpha1 ClusterNetworkPolicy
+# in the Linux kernel via eBPF (aws-network-policy-agent), activated by kube-system/amazon-vpc-cni
+# ConfigMap (enable-network-policy-controller: "true") in terraform/modules/addons/main.tf.
+
+# EKS Auto Mode node-local CoreDNS address (Service CIDR .10).
+coreDnsCidr: "172.20.0.10/32"
+
+# In-cluster Kubernetes API Service ClusterIP (Service CIDR .1).
+kubernetesApiCidr: "172.20.0.1/32"
+
+# Public subnet CIDRs where internet-facing AWS ALB and NLB ENIs are placed (kubernetes.io/role/elb=1).
+# Keeping ALB/NLB ingress restricted to these subnets prevents Pods in private subnets from reaching
+# internet-facing service ports directly over the cluster network.
+publicSubnetCidrs:
+  - "10.0.0.0/20"
+  - "10.0.16.0/20"
+
+# Private subnet CIDRs hosting EKS Auto Mode worker nodes, Pods, EKS control-plane ENIs, Aurora RDS,
+# and ElastiCache Redis.
+privateSubnetCidrs:
+  - "10.0.128.0/20"
+  - "10.0.144.0/20"
+
+# Ranges excluded from generic public internet egress rules (IMDS/Pod Identity/VPC DNS + RFC1918).
+publicEgressExcept:
+  - "169.254.0.0/16"
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+
+# Cluster-scoped eBPF ClusterNetworkPolicy (networking.k8s.aws/v1alpha1) guardrails.
+# Rendered at Argo CD sync-wave "1" so all namespace-scoped NetworkPolicy allowlists (sync-wave "0")
+# are in place before Admin/Baseline cluster policies activate.
+clusterNetworkPolicies:
+  enabled: true
+  # AWS-managed system namespaces exempt from cluster-wide Admin/Baseline policies.
+  systemNamespaces:
+    - "kube-system"
+    - "kube-public"
+    - "kube-node-lease"
+  # Platform namespaces whose operators legitimately require Kubernetes API access and are protected
+  # from ingress initiated by application namespaces.
+  platformNamespaces:
+    - "argocd"
+    - "external-secrets"
+    - "monitoring"
+  # Workloads permitted to reach Aurora RDS PostgreSQL (:5432) in private subnets.
+  rdsAllowedNamespaces:
+    - "currentai-pangolin"
+  # Workloads permitted to reach ElastiCache Redis (:6379) in private subnets.
+  redisAllowedNamespaces: []
+
+# Namespace-scoped NetworkPolicy bundles for namespaces whose workloads are deployed from upstream
+# charts or carry no built-in default-deny policy.
+namespaces:
+  default:
+    enabled: true
+  argocd:
+    enabled: true
+  externalSecrets:
+    enabled: true
+  monitoring:
+    enabled: true

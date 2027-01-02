@@ -103,9 +103,10 @@ service:
 # In from the load balancer, out to DNS and public HTTPS (GitHub, and the page by which a chat app describes itself).
 networkPolicy:
   enabled: true
-  # The VPC's range, where the load balancer's addresses are.
+  # Public subnets where internet-facing ALB ENIs live (excludes pod private subnets).
   ingressCidrs:
-    - "10.0.0.0/16"
+    - "10.0.0.0/20"
+    - "10.0.16.0/20"
   dns:
     enabled: true
     # EKS Auto Mode runs CoreDNS on the node at 172.20.0.10, not as kube-system pods.

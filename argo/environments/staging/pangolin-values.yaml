@@ -179,45 +179,93 @@ traefik:
 # single-pod mode needs:
 #   - dns.to: 172.20.0.10/32 (EKS Auto Mode runs CoreDNS on the node, not as kube-system pods, so the
 #     chart's default kube-system namespaceSelector resolves to 0 endpoints in PolicyEndpoint)
-#   - next: true (port 3002 dashboard / ALB healthcheck) + integration: true (port 3003)
-#   - database.externalCIDRs: 10.0.0.0/16 (Aurora RDS PostgreSQL :5432)
-#   - Traefik :8443 (containerPort for Service :443) ingress from the staging VPC ALB ENIs (tunnel.*)
-#   - Gerbil :3004 TCP ingress from the staging VPC NLB healthcheck ENIs
+#   - ALB ingress (:3000/:3002/:3003/:8443) and NLB healthcheck (:3004) scoped to staging public
+#     subnets (10.0.0.0/20, 10.0.16.0/20) so pods in private subnets cannot reach Pangolin or Gerbil
+#   - database.externalCIDRs: staging private subnets (10.0.128.0/20, 10.0.144.0/20) for RDS :5432
+#   - Public HTTPS (:443) and WireGuard UDP egress excluding RFC1918 + link-local so the pod cannot
+#     reach the Kubernetes API (172.20.0.1 / private ENIs), IMDS, or other pods.
 networkPolicy:
-  allowExternalEgressHttps: true
+  allowExternalEgressHttps: false
   dns:
     to:
       - ipBlock:
           cidr: 172.20.0.10/32
   database:
     externalCIDRs:
-      - "10.0.0.0/16"
+      - "10.0.128.0/20"
+      - "10.0.144.0/20"
   pangolin:
+    ingress:
+      dashboard:
+        from:
+          - ipBlock:
+              cidr: 10.0.0.0/20
+          - ipBlock:
+              cidr: 10.0.16.0/20
     externalIngress:
-      next: true
-      integration: true
+      next: false
+      integration: false
     extraIngress:
       - from:
           - namespaceSelector:
               matchLabels:
                 kubernetes.io/metadata.name: monitoring
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: prometheus
+                app.kubernetes.io/component: server
         ports:
           - protocol: TCP
             port: 8085
       - from:
           - ipBlock:
-              cidr: 10.0.0.0/16
+              cidr: 10.0.0.0/20
+          - ipBlock:
+              cidr: 10.0.16.0/20
         ports:
           - protocol: TCP
+            port: 3002
+          - protocol: TCP
+            port: 3003
+          - protocol: TCP
             port: 8443
+    extraEgress:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 169.254.0.0/16
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
+          - protocol: TCP
+            port: 443
   gerbil:
+    allowWireguardUdpEgress: false
     extraIngress:
       - from:
           - ipBlock:
-              cidr: 10.0.0.0/16
+              cidr: 10.0.0.0/20
+          - ipBlock:
+              cidr: 10.0.16.0/20
         ports:
           - protocol: TCP
             port: 3004
+    extraEgress:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 169.254.0.0/16
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
+          - protocol: UDP
+            port: 51820
+          - protocol: UDP
+            port: 21820
 
 # monitoring.enabled is already false by default -- leave it there until `kubectl get crd
 # servicemonitors.monitoring.coreos.com` confirms the Prometheus Operator is actually installed; an

@@ -319,6 +319,12 @@ This moves Gerbil's SNI proxy listener to 8444, eliminating the port collision w
 2. **`wait-for-db` for external database with existingSecretName:** Upstream's `pangolin.db.waitHost` helper only returned a host for `cloudnativepg`, `embedded`, or `external.generatedSecret.host`. When connecting to an external database via `database.connection.existingSecretName` (such as AWS RDS), `pangolin.db.waitHost` returned empty, silently disabling the `wait-for-db` init container. Updated `_helpers.tpl` to return `"external"` when `database.connection.existingSecretName` is set, allowing `pg_isready` to verify database readiness before startup. Additionally, sanitized the connection string in the wait script by stripping query parameters (`${POSTGRES_CONNECTION_STRING%%\?*}`) so driver-specific options like `sslmode=no-verify` do not cause `pg_isready` (libpq) to exit with code 3 (invalid option).
 3. **Traefik `pollInterval` configurability:** In `templates/deployment-single.yaml`, made `--providers.http.pollInterval` configurable via `traefik.config.pollInterval` (defaulting to `5s`) so values overlays can tune polling frequency to damp connection churn during backend restarts.
 
+## B7 — Respect `networkPolicy.gerbil.allowWireguardUdpEgress: false`
+
+**File patched:** `templates/networkpolicy.yaml`.
+
+Upstream evaluated `$allowGerbilWireguardUdpEgress` with `(default true $npGerbil.allowWireguardUdpEgress)`. Because Helm/Sprig's `default` treats boolean `false` as empty, setting `networkPolicy.gerbil.allowWireguardUdpEgress: false` silently reverted to `true` and still emitted an un-excepted `0.0.0.0/0` UDP egress rule on `51820`/`21820`. Switched to an explicit `hasKey` check (matching `dns.enabled` and `controller.egress.enabled` in the same file) so overlays can disable the default un-excepted rule and supply a scoped `gerbil.extraEgress` rule that excludes RFC1918 and link-local CIDRs.
+
 ## CloudNativePG comes bundled, not as a separate Application
 
 An earlier draft of the staging rollout plan (written before this chart was actually fetched and

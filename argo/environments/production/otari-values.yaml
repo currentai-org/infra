@@ -45,9 +45,10 @@ config:
 
 networkPolicy:
   enabled: true
-  # Production EKS VPC CIDR (ALB ENIs reaching otari:8000).
+  # Production public subnets only (internet-facing ALB ENIs reaching otari:8000; excludes pod private subnets).
   ingressCidrs:
-    - "10.1.0.0/16"
+    - "10.1.0.0/20"
+    - "10.1.16.0/20"
   dns:
     enabled: true
     to:

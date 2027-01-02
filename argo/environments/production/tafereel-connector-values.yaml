@@ -21,6 +21,7 @@ roots: |
   owner ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFOrVZ5bV4/L4q558kbbOHb53xP9C44vRTHlBsdjlrKl
 
 networkPolicy:
-  # Production EKS VPC CIDR (the load balancer's addresses).
+  # Production public subnets only (internet-facing ALB ENIs; excludes pod private subnets).
   ingressCidrs:
-    - "10.1.0.0/16"
+    - "10.1.0.0/20"
+    - "10.1.16.0/20"
